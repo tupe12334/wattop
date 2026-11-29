@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -16,38 +16,37 @@ jobs:
     name: Release Please
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
+      pull-requests: write
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      release_created: ${{ steps.rp2.outputs.release_created || steps.rp1.outputs.release_created }}
+      tag_name: ${{ steps.rp2.outputs.tag_name || steps.rp1.outputs.tag_name }}
     steps:
-      # An App token, not GITHUB_TOKEN: events from GITHUB_TOKEN start no workflows,
-      # so the release PR would get no required checks.
-      - id: app-token
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
-        with:
-          app-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - id: release
+      # Events from GITHUB_TOKEN start no other workflow. So all steps run in this one run.
+      - id: rp1
         uses: googleapis/release-please-action@v4
         with:
-          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      # Branch protection holds the merge until the required checks pass.
-      - name: Merge the release PR by itself
-        if: steps.release.outputs.prs_created == 'true'
+      # The release PR changes only the version and the changelog, so it needs no CI.
+      - name: Merge the release PR at once
+        if: steps.rp1.outputs.prs_created == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR: ${{ fromJSON(steps.release.outputs.pr).number }}
-        run: gh pr merge --auto --squash "$PR" --repo "$GITHUB_REPOSITORY"
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ fromJSON(steps.rp1.outputs.pr).number }}
+        run: gh pr merge "$PR" --squash --delete-branch --repo "$GITHUB_REPOSITORY"
+      # The merged PR still has the label "autorelease: pending". This run tags it.
+      - id: rp2
+        if: steps.rp1.outputs.prs_created == 'true'
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
 
   publish-crate:
     name: Publish wattop to crates.io
     needs: release-please
-    if: needs.release-please.outputs.release_created
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: macos-latest
     environment: release
     permissions:
@@ -67,7 +66,7 @@ jobs:
   app-bundle:
     name: Build macOS app
     needs: release-please
-    if: needs.release-please.outputs.release_created
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: macos-latest
     environment: release
     permissions:

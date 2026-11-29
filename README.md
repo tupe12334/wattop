@@ -68,9 +68,9 @@ See [docs/widget.md](docs/widget.md).
 Every merge to `main` reaches a release without a manual step:
 
 1. Give the pull request a conventional title, such as `feat: ...` or `fix: ...`. The squash merge keeps it as the commit message.
-2. Merge it to `main`. release-please updates the release pull request.
-3. The release pull request merges by itself once the required checks pass.
-4. The tag runs the release workflow. It publishes the crate and the macOS app.
+2. Merge it to `main`. One workflow run starts.
+3. In that run, release-please opens the release pull request and the job merges it at once. The release pull request waits for no CI, because it changes only the version and the changelog.
+4. In the same run, release-please tags the version. The run publishes the crate and the macOS app.
 
 Details: [docs/releasing.md](docs/releasing.md).
 
