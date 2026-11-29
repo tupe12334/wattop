@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are automatic. Commit messages drive the version. A release PR collects the changes. Merging that PR publishes the crate and builds the app.
+Releases are automatic. Commit messages drive the version. Every merge with a releasable change (`feat`, `fix`, or a breaking change) runs one workflow. It merges the release PR, tags the version, publishes the crate and builds the app. Any push to `main` merges the open release PR. Runs queue one after another, because of the concurrency group `release`.
 
 Workflow files: [.github/workflows/release.yml](../.github/workflows/release.yml) and [.github/workflows/ci.yml](../.github/workflows/ci.yml). Release settings: [release-please-config.json](../release-please-config.json) and [.release-please-manifest.json](../.release-please-manifest.json).
 
@@ -9,8 +9,8 @@ Workflow files: [.github/workflows/release.yml](../.github/workflows/release.yml
 ```mermaid
 flowchart TD
     A["Conventional commits merge to main"] --> B["release-please opens or updates the release PR"]
-    B --> C["Maintainer merges the release PR"]
-    C --> D["release-please tags the version and creates the GitHub release"]
+    B --> C["Same job squash-merges the release PR at once"]
+    C --> D["Same job runs release-please again: tag and GitHub release"]
     D --> E["publish-crate job<br/>environment: release"]
     D --> F["app-bundle job<br/>macOS runner"]
     E --> G["Short-lived token from crates.io Trusted Publishing"]
@@ -92,6 +92,24 @@ gh secret set APPLE_API_KEY_P8 --env release < AuthKey_<key id>.p8
 
 Each file must hold only its value. Delete the files after you set the secrets.
 
+## One run per merge
+
+Events made with `GITHUB_TOKEN` start no other workflow. So the release PR starts no CI, and its merge starts no new run. The `release-please` job therefore does every step in one run:
+
+1. release-please opens or updates the release PR.
+2. The job merges that PR at once with `gh pr merge --squash --delete-branch`.
+3. The job runs release-please again. It finds the merged PR by its label `autorelease: pending`, tags the version and creates the GitHub release.
+4. If the tag is missing, because the lookup of the merged PR lagged, the job waits 15 seconds and runs release-please once more. If that run also makes no release, the job fails with an error. The next push to `main` tags it. A re-run of the same run finds nothing to do.
+5. The publish jobs run in the same run.
+
+The release PR does not wait for CI. It changes only the version and the changelog. The commits it releases already passed CI on their own pull requests.
+
+The publish jobs check out the new release tag, not the triggering commit. The version bump is in the release PR's merge commit.
+
+If `main` gets a ruleset or branch protection later, add GitHub Actions as a bypass actor. The release run merges the release PR with `GITHUB_TOKEN`, and no check runs on that PR.
+
+The workflow uses a concurrency group, `release`, so two quick merges run one after the other.
+
 ## Repository setting
 
-Turn on **Allow GitHub Actions to create pull requests**. Repository settings: Actions, General, Workflow permissions. Without this setting, release-please cannot open the release PR.
+Turn on **Allow GitHub Actions to create pull requests**. Repository settings: Actions, General, Workflow permissions. release-please needs it to open the release PR.

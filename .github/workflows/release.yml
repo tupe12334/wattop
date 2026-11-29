@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -19,19 +19,49 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      release_created: ${{ steps.rp3.outputs.release_created || steps.rp2.outputs.release_created || steps.rp1.outputs.release_created }}
+      tag_name: ${{ steps.rp3.outputs.tag_name || steps.rp2.outputs.tag_name || steps.rp1.outputs.tag_name }}
     steps:
-      - id: release
+      # Events from GITHUB_TOKEN start no other workflow. So all steps run in this one run.
+      - id: rp1
         uses: googleapis/release-please-action@v4
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      # The release PR changes only the version and the changelog, so it needs no CI.
+      - name: Merge the release PR at once
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ fromJSON(steps.rp1.outputs.pr).number }}
+        run: gh pr merge "$PR" --squash --delete-branch --repo "$GITHUB_REPOSITORY"
+      # The merged PR still has the label "autorelease: pending". This run tags it.
+      - id: rp2
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true'
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      # The lookup of the merged PR may lag. Wait, then try once more.
+      - name: Wait before the retry
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true' && steps.rp2.outputs.release_created != 'true'
+        run: sleep 15
+      - id: rp3
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true' && steps.rp2.outputs.release_created != 'true'
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - name: Fail when the merged release PR is not tagged
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true' && steps.rp2.outputs.release_created != 'true' && steps.rp3.outputs.release_created != 'true'
+        run: |
+          echo "::error::The release PR was merged but not tagged yet. The next push to main tags it."
+          exit 1
 
   publish-crate:
     name: Publish wattop to crates.io
     needs: release-please
-    if: needs.release-please.outputs.release_created
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: macos-latest
     environment: release
     permissions:
@@ -39,6 +69,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Get crates.io token via trusted publishing
         id: auth
@@ -51,7 +83,7 @@ jobs:
   app-bundle:
     name: Build macOS app
     needs: release-please
-    if: needs.release-please.outputs.release_created
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: macos-latest
     environment: release
     permissions:
@@ -61,6 +93,8 @@ jobs:
       TAG: ${{ needs.release-please.outputs.tag_name }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install tauri-cli

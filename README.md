@@ -63,6 +63,19 @@ The app also adds a desktop widget named **Power Flow**. It draws the energy flo
 
 See [docs/widget.md](docs/widget.md).
 
+## Releases
+
+Every merge with a releasable change (`feat`, `fix`, or a breaking change) reaches a release without a manual step. Any push to `main` merges the open release pull request. Runs queue one after another, because of the concurrency group `release`.
+
+1. Give the pull request a conventional title, such as `feat: ...` or `fix: ...`. The squash merge keeps it as the commit message.
+2. Merge it to `main`. One workflow run starts.
+3. In that run, release-please opens the release pull request and the job merges it at once. The release pull request waits for no CI, because it changes only the version and the changelog.
+4. In the same run, release-please tags the version. The run publishes the crate and the macOS app.
+
+If `main` gets a ruleset or branch protection later, add GitHub Actions as a bypass actor. The release run merges the release pull request with `GITHUB_TOKEN`, and no check runs on it.
+
+Details: [docs/releasing.md](docs/releasing.md).
+
 ## Docs
 
 - [Install](docs/install.md)
