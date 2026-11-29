@@ -65,7 +65,7 @@ See [docs/widget.md](docs/widget.md).
 
 ## Releases
 
-Every merge to `main` reaches a release without a manual step:
+Every merge with a releasable change (`feat`, `fix`, or a breaking change) reaches a release without a manual step. Any push to `main` merges the open release pull request. Runs queue one after another, because of the concurrency group `release`.
 
 1. Give the pull request a conventional title, such as `feat: ...` or `fix: ...`. The squash merge keeps it as the commit message.
 2. Merge it to `main`. One workflow run starts.

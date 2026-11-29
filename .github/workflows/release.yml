@@ -19,8 +19,8 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
-      release_created: ${{ steps.rp2.outputs.release_created || steps.rp1.outputs.release_created }}
-      tag_name: ${{ steps.rp2.outputs.tag_name || steps.rp1.outputs.tag_name }}
+      release_created: ${{ steps.rp3.outputs.release_created || steps.rp2.outputs.release_created || steps.rp1.outputs.release_created }}
+      tag_name: ${{ steps.rp3.outputs.tag_name || steps.rp2.outputs.tag_name || steps.rp1.outputs.tag_name }}
     steps:
       # Events from GITHUB_TOKEN start no other workflow. So all steps run in this one run.
       - id: rp1
@@ -42,6 +42,21 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      # The lookup of the merged PR may lag. Wait, then try once more.
+      - name: Wait before the retry
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true' && steps.rp2.outputs.release_created != 'true'
+        run: sleep 15
+      - id: rp3
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true' && steps.rp2.outputs.release_created != 'true'
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - name: Fail when the merged release PR is not tagged
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true' && steps.rp2.outputs.release_created != 'true' && steps.rp3.outputs.release_created != 'true'
+        run: |
+          echo "::error::The release PR was merged but not tagged yet. The next push to main tags it, or re-run this workflow."
+          exit 1
 
   publish-crate:
     name: Publish wattop to crates.io

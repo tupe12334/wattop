@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are automatic. Commit messages drive the version. Every merge to `main` runs one workflow. It merges the release PR, tags the version, publishes the crate and builds the app.
+Releases are automatic. Commit messages drive the version. Every merge with a releasable change (`feat`, `fix`, or a breaking change) runs one workflow. It merges the release PR, tags the version, publishes the crate and builds the app. Any push to `main` merges the open release PR. Runs queue one after another, because of the concurrency group `release`.
 
 Workflow files: [.github/workflows/release.yml](../.github/workflows/release.yml) and [.github/workflows/ci.yml](../.github/workflows/ci.yml). Release settings: [release-please-config.json](../release-please-config.json) and [.release-please-manifest.json](../.release-please-manifest.json).
 
@@ -99,7 +99,8 @@ Events made with `GITHUB_TOKEN` start no other workflow. So the release PR start
 1. release-please opens or updates the release PR.
 2. The job merges that PR at once with `gh pr merge --squash --delete-branch`.
 3. The job runs release-please again. It finds the merged PR by its label `autorelease: pending`, tags the version and creates the GitHub release.
-4. The publish jobs run in the same run.
+4. If the tag is missing, because the lookup of the merged PR lagged, the job waits 15 seconds and runs release-please once more. If that run also makes no release, the job fails with an error. The next push to `main` tags it, or you re-run the workflow.
+5. The publish jobs run in the same run.
 
 The release PR does not wait for CI. It changes only the version and the changelog. The commits it releases already passed CI on their own pull requests.
 
