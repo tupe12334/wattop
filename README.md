@@ -72,6 +72,10 @@ Every merge with a releasable change (`feat`, `fix`, or a breaking change) reach
 3. In that run, release-please opens the release pull request and the job merges it at once. The release pull request waits for no CI, because it changes only the version and the changelog.
 4. In the same run, release-please tags the version. The run publishes the crate and the macOS app.
 
+If a run tags a release and also opens a new release pull request, that pull request merges on the next push to `main`.
+
+If a release pull request is merged but not tagged, the run fails with an error. The next push to `main` tags it.
+
 If `main` gets a ruleset or branch protection later, add GitHub Actions as a bypass actor. The release run merges the release pull request with `GITHUB_TOKEN`, and no check runs on it.
 
 Details: [docs/releasing.md](docs/releasing.md).
