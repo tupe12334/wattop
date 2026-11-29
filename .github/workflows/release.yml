@@ -30,14 +30,14 @@ jobs:
           manifest-file: .release-please-manifest.json
       # The release PR changes only the version and the changelog, so it needs no CI.
       - name: Merge the release PR at once
-        if: steps.rp1.outputs.prs_created == 'true'
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ fromJSON(steps.rp1.outputs.pr).number }}
         run: gh pr merge "$PR" --squash --delete-branch --repo "$GITHUB_REPOSITORY"
       # The merged PR still has the label "autorelease: pending". This run tags it.
       - id: rp2
-        if: steps.rp1.outputs.prs_created == 'true'
+        if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true'
         uses: googleapis/release-please-action@v4
         with:
           config-file: release-please-config.json
@@ -55,7 +55,7 @@ jobs:
       - name: Fail when the merged release PR is not tagged
         if: steps.rp1.outputs.prs_created == 'true' && steps.rp1.outputs.release_created != 'true' && steps.rp2.outputs.release_created != 'true' && steps.rp3.outputs.release_created != 'true'
         run: |
-          echo "::error::The release PR was merged but not tagged yet. The next push to main tags it, or re-run this workflow."
+          echo "::error::The release PR was merged but not tagged yet. The next push to main tags it."
           exit 1
 
   publish-crate:
