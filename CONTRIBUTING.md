@@ -48,6 +48,8 @@ Turn it on once in each clone:
 git config core.hooksPath .githooks
 ```
 
+The hook builds the app sidecar when it is missing. `cargo publish --dry-run` and the widget build stay CI-only.
+
 Skip it for one push with `git push --no-verify`.
 
 ## Build the menu-bar app

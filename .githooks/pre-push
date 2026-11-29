@@ -9,6 +9,12 @@ run() { echo "+ $*"; "$@"; }
 run cargo fmt --all --check
 
 if [ "$(uname)" = "Darwin" ]; then
+  sidecar=app/binaries/wattop-aarch64-apple-darwin
+  if [ ! -f "$sidecar" ]; then
+    run cargo build --release -p wattop
+    run mkdir -p app/binaries
+    run cp target/release/wattop "$sidecar"
+  fi
   run cargo clippy --workspace --release -- -D warnings
   run cargo test --workspace
 else
