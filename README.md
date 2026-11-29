@@ -63,6 +63,17 @@ The app also adds a desktop widget named **Power Flow**. It draws the energy flo
 
 See [docs/widget.md](docs/widget.md).
 
+## Releases
+
+Every merge to `main` reaches a release without a manual step:
+
+1. Give the pull request a conventional title, such as `feat: ...` or `fix: ...`. The squash merge keeps it as the commit message.
+2. Merge it to `main`. release-please updates the release pull request.
+3. The release pull request merges by itself once the required checks pass.
+4. The tag runs the release workflow. It publishes the crate and the macOS app.
+
+Details: [docs/releasing.md](docs/releasing.md).
+
 ## Docs
 
 - [Install](docs/install.md)

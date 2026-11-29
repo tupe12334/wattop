@@ -9,7 +9,7 @@ Workflow files: [.github/workflows/release.yml](../.github/workflows/release.yml
 ```mermaid
 flowchart TD
     A["Conventional commits merge to main"] --> B["release-please opens or updates the release PR"]
-    B --> C["Maintainer merges the release PR"]
+    B --> C["Auto-merge squashes the release PR when the required checks pass"]
     C --> D["release-please tags the version and creates the GitHub release"]
     D --> E["publish-crate job<br/>environment: release"]
     D --> F["app-bundle job<br/>macOS runner"]
@@ -92,6 +92,14 @@ gh secret set APPLE_API_KEY_P8 --env release < AuthKey_<key id>.p8
 
 Each file must hold only its value. Delete the files after you set the secrets.
 
+## Release PR auto-merge
+
+The release job mints a token from a GitHub App with `actions/create-github-app-token`. The App needs only Contents and Pull requests write. Install it on this repository only. Store its ID and private key as the repository secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`.
+
+release-please uses that token, so the release PR starts the CI workflows. Events from `GITHUB_TOKEN` start none. After each run that opens or updates the release PR, the job runs `gh pr merge --auto --squash` on it. The PR merges once the required checks pass.
+
+The default branch needs a ruleset that requires the checks `Check (macOS)`, `Line counts (linecheck)` and `cargo-deny`. Without required checks, auto-merge merges at once. Repository settings must allow auto-merge.
+
 ## Repository setting
 
-Turn on **Allow GitHub Actions to create pull requests**. Repository settings: Actions, General, Workflow permissions. Without this setting, release-please cannot open the release PR.
+Turn on **Allow GitHub Actions to create pull requests**. Repository settings: Actions, General, Workflow permissions. The App token opens the release PR, so this setting is no longer needed.
