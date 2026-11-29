@@ -97,7 +97,7 @@ Each file must hold only its value. Delete the files after you set the secrets.
 Events made with `GITHUB_TOKEN` start no other workflow. So the release PR starts no CI, and its merge starts no new run. The `release-please` job therefore does every step in one run:
 
 1. release-please opens or updates the release PR.
-2. The job merges that PR at once with `gh pr merge --squash --delete-branch`.
+2. The job finds the open release PR by its label `autorelease: pending`. It merges that PR at once with `gh pr merge --squash --delete-branch`. It does not use the release-please outputs `prs_created` or `pr`, because they are empty for an unchanged open release PR.
 3. The job runs release-please again. It finds the merged PR by its label `autorelease: pending`, tags the version and creates the GitHub release.
 4. If the tag is missing, because the lookup of the merged PR lagged, the job waits 15 seconds and runs release-please once more. If that run also makes no release, the job fails with an error. The next push to `main` tags it. A re-run of the same run finds nothing to do.
 5. The publish jobs run in the same run.
