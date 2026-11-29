@@ -103,6 +103,10 @@ Events made with `GITHUB_TOKEN` start no other workflow. So the release PR start
 
 The release PR does not wait for CI. It changes only the version and the changelog. The commits it releases already passed CI on their own pull requests.
 
+The publish jobs check out the new release tag, not the triggering commit. The version bump is in the release PR's merge commit.
+
+If `main` gets a ruleset or branch protection later, add GitHub Actions as a bypass actor. The release run merges the release PR with `GITHUB_TOKEN`, and no check runs on that PR.
+
 The workflow uses a concurrency group, `release`, so two quick merges run one after the other.
 
 ## Repository setting
