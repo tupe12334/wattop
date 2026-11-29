@@ -38,6 +38,20 @@ cargo test --workspace
 cargo publish --dry-run -p wattop
 ```
 
+## Git hooks
+
+The repo has a pre-push hook in `.githooks/pre-push`. It runs the CI checks that work on your machine: format, clippy, tests, `cargo deny` and `linecheck`. Clippy and the tests need macOS, so other hosts skip them. The hook skips `cargo deny` and `linecheck` with a hint when they are not installed.
+
+Turn it on once in each clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+The hook builds the app sidecar when it is missing. `cargo publish --dry-run` and the widget build stay CI-only.
+
+Skip it for one push with `git push --no-verify`.
+
 ## Build the menu-bar app
 
 The app needs the CLI as a sidecar first. The full build steps are in [Install: build from source](docs/install.md#path-4-build-from-source). The sidecar is set in `externalBin` in [app/tauri.conf.json](app/tauri.conf.json). The release workflow builds it the same way.
