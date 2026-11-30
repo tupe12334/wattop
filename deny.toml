@@ -1,5 +1,5 @@
 [graph]
-# CI builds on macOS arm64; Linux-only crates would make the check dishonest.
+# The crate is macOS-only (Apple Silicon); Linux-only crates would make the check dishonest.
 targets = ["aarch64-apple-darwin"]
 all-features = true
 
