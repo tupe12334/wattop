@@ -39,14 +39,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '[.[] | select(any(.labels[]; .name == "autorelease: pending"))][0].number // empty')
+          # --paginate reads every page; sed reads all lines, so no SIGPIPE under pipefail.
+          pr=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | select(any(.labels[]; .name == "autorelease: pending")) | .number' | sed -n 1p)
           if [ -z "$pr" ]; then
             echo "merged=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if ! gh pr merge "$pr" --squash --delete-branch --repo "$GITHUB_REPOSITORY"; then
             sleep 10
-            gh pr merge "$pr" --squash --delete-branch --repo "$GITHUB_REPOSITORY"
+            # The first merge can succeed and still exit non-zero. Retry only an unmerged PR.
+            if [ "$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json state --jq .state)" != "MERGED" ]; then
+              gh pr merge "$pr" --squash --delete-branch --repo "$GITHUB_REPOSITORY"
+            fi
           fi
           echo "merged=true" >> "$GITHUB_OUTPUT"
       # The merged PR still has the label "autorelease: pending". This run tags it.
