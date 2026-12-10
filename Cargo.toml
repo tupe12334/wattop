@@ -15,9 +15,20 @@ exclude = ["app/"]
 default-target = "aarch64-apple-darwin"
 targets = ["aarch64-apple-darwin"]
 
+[lints]
+workspace = true
+
 [workspace]
 members = ["app"]
 resolver = "3"
+
+# Every watt, percentage and flow value in this crate is an f32 or f64 derived
+# from IORegistry keys, SMC reads and pmset output. Comparing two of those with
+# `==` is a silent bug: a value that differs by one bit of rounding takes the
+# wrong branch. Deny strict float comparison so new code reaches for a
+# tolerance, a range check, or `to_bits()` when exactness is the actual intent.
+[workspace.lints.clippy]
+float_cmp = "deny"
 
 [dependencies]
 anyhow = "1.0.104"
