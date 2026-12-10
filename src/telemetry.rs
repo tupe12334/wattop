@@ -352,10 +352,12 @@ mod tests {
             battery_w: -1.0,
             ..Default::default()
         };
+        // A rejected pair must leave the field untouched, so these compare bit
+        // patterns: the assertion is "still the value we set", not "close to it".
         apply_live_power(&mut s, Some(58.5), Some(-30.7)); // negative load: rejected
-        assert_eq!(s.load_w, 2.0);
+        assert_eq!(s.load_w.to_bits(), 2.0f64.to_bits());
         apply_live_power(&mut s, Some(0.0), Some(35.0)); // 0 W on a 60 W charger: rejected
-        assert_eq!(s.input_w, 1.0);
+        assert_eq!(s.input_w.to_bits(), 1.0f64.to_bits());
         apply_live_power(&mut s, Some(58.5), Some(35.0));
         assert_eq!((s.input_w, s.load_w, s.battery_w), (58.5, 35.0, 23.5));
     }
