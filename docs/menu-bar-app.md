@@ -1,48 +1,44 @@
 # Menu-bar app
 
-The menu-bar app shows power stats in the macOS menu bar. It has no window. Its code is in [app/src/main.rs](../app/src/main.rs).
+The menu-bar app shows live power stats in the macOS menu bar. It has no window.
+
+- [app/src/bar.rs](../app/src/bar.rs) decides every word and number.
+- [app/swift/StatusBar.swift](../app/swift/StatusBar.swift) draws the item and the menu with AppKit. Tauri's own tray takes only a plain title, so it cannot hold a fixed width.
+- [app/src/main.rs](../app/src/main.rs) reads the power once per second and handles the clicks.
 
 Install steps are in [Install](install.md).
 
+## What the menu bar shows
+
+Pick one of three views in **Show in Menu Bar**. The first is the default.
+
+| View | Answers | Example while charging |
+| --- | --- | --- |
+| **Time Remaining** | How long until the battery is full or empty? | bolt, `1:24` |
+| **Battery Flow** | Does the battery gain or lose power, and how fast? | battery gauge, `+16 W` |
+| **Input and Load** | Does the charger keep up with the Mac? | plug `58 W`, laptop `42 W` |
+
+Each view keeps one width, so the items next to it do not move. The symbols have one color, and macOS tints them for a light, dark or selected menu bar.
+
+- **Time Remaining** shows the charge, such as `80%`, when the charger is connected but the battery is not charging.
+- A warning symbol means that the charger is too weak: the Mac uses more than it gives, so the battery drains.
+- A `—` means that there is no value yet, such as before macOS has a time estimate.
+- A question mark means that the app cannot read the power. Open the menu to see why.
+
 ## The menu
 
-- **Menu-bar title:** the selected stats, in menu order, separated by two spaces. It shows `⚡` when no stat is selected. It shows `⚡ n/a` when sampling fails.
-- **Five info lines:** input and load, battery state, source, temperature and time left, and Low Power Mode. They are disabled, so they only display.
-- **Note line:** a disabled line. It shows the result of **Install command-line tool**.
-- **Show in menu bar:** a submenu with one check item per stat.
-- **Open terminal dashboard:** opens the terminal dashboard. See [Open the terminal dashboard](#open-the-terminal-dashboard).
-- **Install command-line tool:** links the bundled `wattop` to `~/.local/bin/wattop`. See `install()` in [app/src/cli_link.rs](../app/src/cli_link.rs).
-- **Launch at login:** a check item. See [Launch at login](#launch-at-login).
+![Opening the menu and switching between the three views](media/menu.gif)
+
+- **Summary:** the state, the charge and the time at the top. Below it: input, load and battery net watts, the adapter, its port, the temperature and Low Power Mode. The summary updates while the menu is open.
+- **Open Terminal Dashboard:** opens the terminal dashboard. See [Open the terminal dashboard](#open-the-terminal-dashboard).
+- **Show in Menu Bar:** a submenu with the three views. A check mark shows the current one. The app remembers your choice.
+- **Launch at Login:** a check item. See [Launch at login](#launch-at-login).
+- **Install Command-Line Tool:** links the bundled `wattop` to `~/.local/bin/wattop`. A line below it then shows the result. See `install()` in [app/src/cli_link.rs](../app/src/cli_link.rs).
 - **Quit Wattop:** quits the app.
-
-## Selectable stats
-
-The stats are the `Stat` enum in [app/src/main.rs](../app/src/main.rs). The menu and the title use the same order.
-
-| Stat | Menu label |
-| --- | --- |
-| `Input` | Input watts |
-| `Load` | Load watts |
-| `BatteryNet` | Battery net |
-| `BatteryPct` | Battery % |
-| `Charger` | Charger port |
-| `Temp` | Temperature |
-| `TimeLeft` | Time left |
-| `LowPower` | Low Power |
-
-The first selection is `Input`, `BatteryNet` and `BatteryPct`. See `default_selection()` in [app/src/main.rs](../app/src/main.rs).
-
-## Where the selection is stored
-
-The selection saves to `selection.json` in the app config directory. The file holds a JSON list of stat names. Tauri sets the directory from the app identifier, `io.github.tupe12334.wattop`. See `load_selection()` and `save_selection()` in [app/src/main.rs](../app/src/main.rs).
-
-On macOS the path is `~/Library/Application Support/io.github.tupe12334.wattop/selection.json`.
-
-If the file is missing or invalid, the default selection applies.
 
 ## Launch at login
 
-The app uses `tauri-plugin-autostart` with the `LaunchAgent` launcher. The check item turns the login item on and off. See `setup()` in [app/src/main.rs](../app/src/main.rs).
+The app uses `tauri-plugin-autostart` with the `LaunchAgent` launcher. The check item turns the login item on and off. See `on_menu()` in [app/src/main.rs](../app/src/main.rs).
 
 ## Open the terminal dashboard
 

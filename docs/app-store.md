@@ -91,24 +91,19 @@ Plain and accurate to the store build. If the store build keeps the terminal das
 
 - **Name:** Wattop
 - **Subtitle (28 of 30 characters):** Power stats in your menu bar
-- **Promotional text:** See live charger input, battery and load watts in your menu bar. Choose the stats you want to see.
+- **Promotional text:** See live charger input, battery and load watts in your menu bar. Choose the view you want to see.
 - **Description:**
 
   Wattop shows how your MacBook uses power. The stats appear in the menu bar.
 
   Choose what the menu bar shows:
-  - Input watts from the charger
-  - Load watts used by the system
-  - Battery net watts, charging or draining
-  - Battery percentage
-  - Charger port
-  - Temperature
-  - Time left
-  - Low Power Mode
+  - Time Remaining: the time until the battery is full or empty
+  - Battery Flow: the charge, and the watts into or out of the battery
+  - Input and Load: the watts from the charger, and the watts the Mac uses
 
   Click the menu to see live readouts: input and load, battery state, power source, temperature, time left, and Low Power Mode.
 
-  Turn on "Launch at login" to start Wattop when you sign in.
+  Turn on "Launch at Login" to start Wattop when you sign in.
 
   **[if kept]** Open the terminal dashboard in iTerm2 or Terminal.
 
@@ -119,15 +114,15 @@ Plain and accurate to the store build. If the store build keeps the terminal das
 - **Keywords (79 of 100 characters):** `battery,watts,power,charger,energy,laptop,temperature,macbook,monitor,low power`
 - **Review notes:**
 
-  Wattop is a menu-bar app. It has no window and no Dock icon (`LSUIElement`). Click the lightning icon (⚡) in the menu bar to see the stats.
+  Wattop is a menu-bar app. It has no window and no Dock icon (`LSUIElement`). Click the Wattop item in the menu bar, a small symbol with a time or a wattage, to see the stats.
 
   To test, use an Apple silicon MacBook with a battery. Plug in and unplug the charger to see the input and battery values change.
 
   Power data comes from the battery entry in the IORegistry and from the power sensors, read once per second. The app saves one settings file in its container.
 
-  "Launch at login" is off by default. Turn it on from the menu to start the app at login.
+  "Launch at Login" is off by default. Turn it on from the menu to start the app at login.
 
-  **[if kept]** "Install command-line tool" and "Open terminal dashboard" use Apple Events to open Terminal or iTerm2.
+  **[if kept]** "Install Command-Line Tool" and "Open Terminal Dashboard" use Apple Events to open Terminal or iTerm2.
 
 ## 4. Build and submit (Tauri 2)
 

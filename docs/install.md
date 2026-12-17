@@ -6,7 +6,7 @@ wattop has two parts. The terminal dashboard is the `wattop` command. The menu-b
 
 | Path | You get | Command-line tool location | App location |
 | --- | --- | --- | --- |
-| [Release download](#path-1-release-download-dmg-or-zip) (.dmg or .zip) | The app and the bundled CLI | Link it with the menu item **Install command-line tool**, to `~/.local/bin/wattop` | `/Applications/Wattop.app` |
+| [Release download](#path-1-release-download-dmg-or-zip) (.dmg or .zip) | The app and the bundled CLI | Link it with the menu item **Install Command-Line Tool**, to `~/.local/bin/wattop` | `/Applications/Wattop.app` |
 | [cargo install from crates.io](#path-2-cargo-install-from-cratesio) | The CLI, then the app with `wattop install-app` | `~/.cargo/bin/wattop` | `/Applications/Wattop.app` |
 | [cargo install from GitHub](#path-3-cargo-install-from-github) | Same as path 2, from the `main` branch | `~/.cargo/bin/wattop` | `/Applications/Wattop.app` |
 | [Build from source](#path-4-build-from-source) | The app and the CLI | `target/release/wattop`, or `cargo install --path .` | `target/release/bundle/macos/Wattop.app` |
@@ -32,7 +32,7 @@ The release has two files for each version. The `.dmg` is for drag-and-drop inst
 
 You should see:
 
-- A `⚡` item in the menu bar. It appears after the app starts.
+- The Wattop item in the menu bar: a small symbol with a time, such as `1:24`. It appears after the app starts.
 - `/Applications/Wattop.app` on disk.
 
 Check the app:
@@ -71,7 +71,7 @@ This path installs the CLI first. Then it downloads the matching app.
 
    You should see `wattop` and the version number, for example `wattop 0.2.0`.
 
-4. Check the app. The app opens after the install. You should see a `⚡` item in the menu bar.
+4. Check the app. The app opens after the install. You should see the Wattop item in the menu bar.
 
 `wattop install-app` downloads `Wattop-wattop-v<version>-aarch64.app.zip` from the GitHub release. The version is the CLI version. It installs to `/Applications`. If that folder is not writable, it uses `~/Applications`.
 
@@ -155,7 +155,7 @@ Use this path to build both parts from a clone.
    cargo install --path .
    ```
 
-   Or link the bundled CLI with the menu item **Install command-line tool**.
+   Or link the bundled CLI with the menu item **Install Command-Line Tool**.
 
 You should see `target/release/bundle/macos/Wattop.app` after step 5.
 
@@ -183,15 +183,15 @@ If macOS says the app is damaged, or you want to skip the dialogs, remove the qu
 xattr -dr com.apple.quarantine /Applications/Wattop.app
 ```
 
-You should see the `⚡` item in the menu bar after the app starts.
+You should see the Wattop item in the menu bar after the app starts.
 
 ## Get the CLI after a .dmg install
 
 The .dmg app includes the `wattop` command. The app does not put it on your path. Link it:
 
-1. Click the `⚡` item in the menu bar.
-2. Click **Install command-line tool**.
-3. Read the line under the menu title. You should see `CLI linked at ~/.local/bin/wattop`.
+1. Click the Wattop item in the menu bar.
+2. Click **Install Command-Line Tool**.
+3. Open the menu again. Read the line under **Install Command-Line Tool**. You should see `CLI linked at ~/.local/bin/wattop`.
 
 If you see `CLI linked; ~/.local/bin is not on PATH`, add the folder to your path. Use zsh:
 
@@ -209,10 +209,10 @@ You should see `wattop` and the version number.
 
 ## Start at login
 
-1. Click the `⚡` item in the menu bar.
-2. Click **Launch at login**. A check mark appears.
+1. Click the Wattop item in the menu bar.
+2. Click **Launch at Login**. A check mark appears.
 
-To stop it, click **Launch at login** again. The check mark goes away.
+To stop it, click **Launch at Login** again. The check mark goes away.
 
 ## Update
 
@@ -229,7 +229,7 @@ Update each path as follows.
 
 ## Uninstall
 
-1. Turn off **Launch at login** in the menu. See [Start at login](#start-at-login).
+1. Turn off **Launch at Login** in the menu. See [Start at login](#start-at-login).
 2. Remove the menu-bar app. Use one of these:
 
    ```sh
@@ -248,13 +248,13 @@ Update each path as follows.
 
    If you used the .dmg path, skip this step. You did not install the CLI with cargo.
 
-4. Remove the command-line link. Only if you used **Install command-line tool**:
+4. Remove the command-line link. Only if you used **Install Command-Line Tool**:
 
    ```sh
    rm ~/.local/bin/wattop
    ```
 
-5. Remove the saved settings. This step is optional. It removes the selected menu-bar stats:
+5. Remove the saved settings. This step is optional. It removes the selected menu-bar view:
 
    ```sh
    rm -rf "$HOME/Library/Application Support/io.github.tupe12334.wattop"
@@ -262,7 +262,7 @@ Update each path as follows.
 
 ## Troubleshooting
 
-### No `⚡` text in the menu bar
+### No Wattop item in the menu bar
 
 1. Check that the app runs:
 
@@ -272,15 +272,13 @@ Update each path as follows.
 
    You should see a line with the process id and `wattop-app`. If you see nothing, open `Wattop.app`.
 
-2. Check the stats. Click the `⚡` item. Open **Show in menu bar**. Check at least one stat. With no stat checked, the title shows only `⚡`.
+2. Check for hidden items. macOS hides menu bar items when the bar is full. Quit other menu bar apps, or hold ⌘ and drag other items to make room.
 
-3. Check for hidden items. macOS hides menu bar items when the bar is full. Quit other menu bar apps, or hold ⌘ and drag other items to make room.
-
-4. If the title shows `⚡ n/a`, sampling failed. Click the item and read the `Error:` line.
+3. If the item shows a question mark, sampling failed. Click the item and read the line under **No Power Data**.
 
 ### "no AppleSmartBattery entry (desktop Mac?)"
 
-wattop needs a laptop battery. A desktop Mac has no battery entry. The terminal dashboard shows the error in its top panel. The menu-bar app shows `Error: ...` in the first line of the menu.
+wattop needs a laptop battery. A desktop Mac has no battery entry. The terminal dashboard shows the error in its top panel. The menu-bar app shows it at the top of the menu, under **No Power Data**.
 
 ### Intel Mac: "the menu-bar app is built for Apple Silicon (aarch64) only"
 

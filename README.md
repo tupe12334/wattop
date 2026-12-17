@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/0018b7c2-0a43-4c86-a68d-0b52e93f5c55
 - **Battery cell:** the charge level and the state: CHARGING, HOLDING or DISCHARGING.
 - **Readouts:** input, load, net battery watts, charger rating, temperature and time left.
 - **Port out:** shows a USB-C port that powers a device, such as a phone, and its watts.
-- **Low Power Mode:** shows whether macOS Low Power Mode is on, in the dashboard and the menu bar.
+- **Low Power Mode:** shows whether macOS Low Power Mode is on, in the dashboard and the app's menu.
 - **Warning:** shows when the charger is too weak for the load.
 - **History:** a 5-minute graph of input, load and battery watts.
 - **Top power users:** the processes that use the most CPU.
@@ -41,9 +41,9 @@ See [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Menu bar app
 
-Wattop also runs as a menu-bar app. It shows the stats you pick in the menu bar. It has no window.
+Wattop also runs as a menu-bar app. Pick what it shows in the menu bar: the time remaining, the battery flow, or the input and load watts. Click it for all the readings. It has no window.
 
-![The Wattop menu-bar title showing battery net watts](docs/media/menu-bar.png)
+![The three menu-bar views while charging: Time Remaining, Battery Flow, and Input and Load](docs/media/menu-bar.png)
 
 See [docs/menu-bar-app.md](docs/menu-bar-app.md). To build it from source, see [Install: build from source](docs/install.md#path-4-build-from-source).
 

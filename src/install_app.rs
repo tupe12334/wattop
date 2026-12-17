@@ -170,7 +170,7 @@ fn install(opts: &InstallOpts) -> Result<()> {
     }
     println!("installed {}", target.display());
     println!(
-        "Use the menu bar item, then Install command-line tool to link wattop into ~/.local/bin."
+        "Use the menu bar item, then Install Command-Line Tool to link wattop into ~/.local/bin."
     );
     Ok(())
 }
