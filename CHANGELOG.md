@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/tupe12334/wattop/compare/wattop-v0.5.0...wattop-v0.6.0) (2026-12-21)
+
+
+### Features
+
+* show one of three power views in the menu bar, with a native menu ([#35](https://github.com/tupe12334/wattop/issues/35)) ([23e5ab7](https://github.com/tupe12334/wattop/commit/23e5ab74d835154bb453d270cbad7622f233ec58))
+
 ## [0.5.0](https://github.com/tupe12334/wattop/compare/wattop-v0.4.1...wattop-v0.5.0) (2026-11-29)
 
 
