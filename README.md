@@ -85,6 +85,10 @@ Details: [docs/releasing.md](docs/releasing.md).
 - [Releasing](docs/releasing.md)
 - [Contributing](CONTRIBUTING.md)
 
+## See also
+
+- [moadim](https://moadim.io/): loop engineering. Build, schedule and run agent loops.
+
 ## License
 
 MIT
