@@ -51,7 +51,10 @@ fn swift_bridge() {
             .args(args)
             .output()
             .expect("run xcrun");
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
+        assert!(out.status.success(), "xcrun failed on {args:?}");
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        assert!(!text.is_empty(), "xcrun printed nothing for {args:?}");
+        text
     };
     let sdk = xcrun(&["--show-sdk-path"]);
     println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");

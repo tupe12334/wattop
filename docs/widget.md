@@ -117,7 +117,7 @@ See [widget/Sources/PowerSample.swift](../widget/Sources/PowerSample.swift). It 
 
 ## Build
 
-The build needs the Xcode command line tools. It does not need an Xcode project.
+The build needs the Xcode command line tools. It does not need an Xcode project. The widget builds for Apple Silicon (arm64) only, like the menu-bar app.
 
 ```sh
 ./widget/build.sh
