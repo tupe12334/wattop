@@ -18,12 +18,17 @@ unsafe extern "C" {
 /// Spaces shows the desktop for a moment, and that is not the user looking at it.
 const SETTLE: u32 = 2;
 
+/// Samples between window-list scans while no widget is on screen.
+const HIDDEN_SCAN_EVERY: u32 = 3;
+
 /// Decides when to reload. Call `tick` once per sample.
 #[derive(Default)]
 pub struct Reloader {
     last: Option<Instant>,
     /// Samples in a row that saw a desktop widget.
     seen: u32,
+    /// Samples left before the next scan of the window list.
+    skip: u32,
     /// What the port did at the last sample.
     port: Option<Port>,
 }
@@ -35,13 +40,17 @@ pub type Port = (bool, bool);
 impl Reloader {
     /// `port` is None when the sample failed.
     pub fn tick(&mut self, port: Option<Port>) {
+        if self.skip > 0 {
+            // Hidden at the last scan. A hidden widget never reloads, so nothing is due.
+            self.skip -= 1;
+            if port.is_some() {
+                self.port = port;
+            }
+            return;
+        }
         // SAFETY: both functions take no arguments, keep no pointers and are thread-safe.
         let visible = unsafe { wattop_widgets_on_screen() };
-        self.seen = if visible {
-            self.seen.saturating_add(1)
-        } else {
-            0
-        };
+        (self.seen, self.skip) = after_scan(self.seen, visible);
         let changed = port.is_some() && self.port.is_some() && port != self.port;
         if port.is_some() {
             self.port = port;
@@ -51,6 +60,16 @@ impl Reloader {
             unsafe { wattop_widget_reload() };
             self.last = Some(Instant::now());
         }
+    }
+}
+
+/// The new `seen` and `skip` counts after a scan. Scans run on every sample while a
+/// widget shows, and less often while none does.
+fn after_scan(seen: u32, visible: bool) -> (u32, u32) {
+    if visible {
+        (seen.saturating_add(1), 0)
+    } else {
+        (0, HIDDEN_SCAN_EVERY - 1)
     }
 }
 
@@ -69,6 +88,13 @@ mod tests {
     fn hidden_widget_never_reloads() {
         assert!(!due(0, None, false));
         assert!(!due(0, Some(Duration::from_secs(3600)), true));
+    }
+
+    #[test]
+    fn hidden_widget_backs_off_and_visible_widget_scans_every_sample() {
+        assert_eq!(after_scan(5, false), (0, HIDDEN_SCAN_EVERY - 1));
+        assert_eq!(after_scan(0, true), (1, 0));
+        assert_eq!(after_scan(u32::MAX, true), (u32::MAX, 0));
     }
 
     #[test]

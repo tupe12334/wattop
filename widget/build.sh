@@ -12,11 +12,20 @@ IDENTITY=${WIDGET_SIGN_IDENTITY:-${APPLE_SIGNING_IDENTITY:--}}
 VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' ../Cargo.toml | head -n 1)
 APPEX=build/WattopWidget.appex
 
+# Both values go into a sed replacement, where "/", "&" and "\\" have a meaning.
+case $BUNDLE_ID in
+    '' | *[!A-Za-z0-9.-]*) echo "Invalid WIDGET_BUNDLE_ID: $BUNDLE_ID" >&2; exit 1 ;;
+esac
+case $VERSION in
+    '' | *[!A-Za-z0-9.+-]*) echo "Invalid version in Cargo.toml: $VERSION" >&2; exit 1 ;;
+esac
+
 rm -rf "$APPEX"
 mkdir -p "$APPEX/Contents/MacOS"
 
 # An app extension starts in NSExtensionMain, not in main. Without that entry point the
 # process exits at launch and macOS lists no widget.
+# The target is arm64 only, like the menu-bar app: Wattop builds for Apple Silicon.
 xcrun swiftc -O -parse-as-library -application-extension \
     -target arm64-apple-macos14.0 -module-name WattopWidget \
     -Xlinker -e -Xlinker _NSExtensionMain \
