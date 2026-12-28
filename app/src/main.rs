@@ -26,6 +26,8 @@ struct Shared {
     /// Whether the app starts at login. Read at start and after a login click, so a change
     /// made in System Settings shows only after a restart.
     login: bool,
+    /// Why the last view choice was not saved, empty when it was.
+    save_error: String,
 }
 
 /// Holds one `Preset::id` as a JSON string, in the app config directory. On macOS that is
@@ -42,27 +44,30 @@ fn load_preset(app: &AppHandle) -> Preset {
         .unwrap_or_default()
 }
 
-fn save_preset(app: &AppHandle, preset: Preset) {
+fn save_preset(app: &AppHandle, preset: Preset) -> Result<(), String> {
+    let msg = |m: String| {
+        eprintln!("wattop: {m}");
+        Err(m)
+    };
     let dir = match app.path().app_config_dir() {
         Ok(dir) => dir,
         Err(e) => {
-            eprintln!("wattop: cannot find the config folder to save the view: {e}");
-            return;
+            return msg(format!(
+                "cannot find the config folder to save the view: {e}"
+            ));
         }
     };
     // A failed save would quietly bring back the default view at the next launch, so say why.
     if let Err(e) = std::fs::create_dir_all(&dir) {
-        eprintln!("wattop: cannot create {}: {e}", dir.display());
-        return;
+        return msg(format!("cannot create {}: {e}", dir.display()));
     }
     let path = dir.join(PRESET_FILE);
     match serde_json::to_string(&preset) {
-        Ok(json) => {
-            if let Err(e) = std::fs::write(&path, json) {
-                eprintln!("wattop: cannot save the view to {}: {e}", path.display());
-            }
-        }
-        Err(e) => eprintln!("wattop: cannot encode the view: {e}"),
+        Ok(json) => match std::fs::write(&path, json) {
+            Ok(()) => Ok(()),
+            Err(e) => msg(format!("cannot save the view to {}: {e}", path.display())),
+        },
+        Err(e) => msg(format!("cannot encode the view: {e}")),
     }
 }
 
@@ -74,7 +79,8 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
     // Send it under the lock, so that two threads cannot show their readings out of order.
     // This cannot deadlock only because `wattop_bar_update` hands the drawing to the main thread
     // and returns. If it ever calls back into `on_menu` before it returns, unlock first.
-    bar::show(&View::new(g.last.as_ref(), g.preset, g.login, &g.note));
+    let shown = format!("{} {}", g.save_error, g.note).trim().to_owned();
+    bar::show(&View::new(g.last.as_ref(), g.preset, g.login, &shown));
 }
 
 /// Runs the bundled TUI in iTerm2 when present, else `wattop` from PATH in Terminal.
@@ -117,8 +123,11 @@ fn restart_app() {
 
 fn on_menu(app: &AppHandle, id: &str) {
     if let Some(preset) = id.strip_prefix("preset:").and_then(Preset::from_id) {
-        save_preset(app, preset);
-        update(app, |s| s.preset = preset);
+        let r = save_preset(app, preset);
+        update(app, |s| {
+            s.preset = preset;
+            s.save_error = r.err().unwrap_or_default();
+        });
         return;
     }
     match id {
@@ -150,6 +159,7 @@ fn setup(app: &mut tauri::App) {
         last: None,
         note: String::new(),
         login: handle.autolaunch().is_enabled().unwrap_or(false),
+        save_error: String::new(),
     }));
     bar::start(handle.clone(), on_menu);
     update(&handle, |_| ());
