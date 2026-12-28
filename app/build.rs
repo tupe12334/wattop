@@ -1,15 +1,80 @@
+use std::fmt;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 
 fn main() {
-    swift_bridge();
+    if let Err(err) = swift_bridge() {
+        eprintln!("error: {err}");
+        std::process::exit(1);
+    }
     tauri_build::build()
+}
+
+/// Why the Swift bridge did not build. `main` prints it.
+enum BuildError {
+    /// The command could not start, for example because `xcrun` is missing.
+    Start {
+        command: String,
+        source: std::io::Error,
+    },
+    /// The command ran and exited with an error. `stderr` is empty when the output streamed.
+    Failed {
+        command: String,
+        status: ExitStatus,
+        stderr: String,
+    },
+    /// The command ran and printed nothing.
+    Empty { command: String },
+}
+
+const INSTALL: &str = "install the Xcode command line tools with `xcode-select --install`";
+
+impl fmt::Display for BuildError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Start { command, source } => {
+                write!(
+                    f,
+                    "could not start `{command}`: {source}. Next step: {INSTALL}."
+                )
+            }
+            Self::Failed {
+                command,
+                status,
+                stderr,
+            } => {
+                let code = match status.code() {
+                    Some(code) => format!("exit code {code}"),
+                    None => "no exit code".to_string(),
+                };
+                write!(f, "`{command}` failed with {code}.")?;
+                if stderr.is_empty() {
+                    write!(
+                        f,
+                        " Read the output above, which holds the compiler errors."
+                    )?;
+                } else if stderr.ends_with('.') {
+                    write!(f, " {stderr}")?;
+                } else {
+                    write!(f, " {stderr}.")?;
+                }
+                write!(f, " If the tools are missing, {INSTALL}.")
+            }
+            Self::Empty { command } => {
+                write!(
+                    f,
+                    "`{command}` printed nothing. If the tools are missing, {INSTALL}."
+                )
+            }
+        }
+    }
 }
 
 /// Compiles the Swift files into a static library and links it into the app.
 /// WidgetKit and the custom menu-bar item have no C API, so the app reaches them through Swift.
-fn swift_bridge() {
+fn swift_bridge() -> Result<(), BuildError> {
     const SOURCES: [&str; 2] = ["swift/WidgetBridge.swift", "swift/StatusBar.swift"];
+    const SWIFTC: &str = "xcrun swiftc";
     for source in SOURCES {
         println!("cargo:rerun-if-changed={source}");
     }
@@ -40,27 +105,51 @@ fn swift_bridge() {
         .arg("-o")
         .arg(&lib)
         .status()
-        .expect("run swiftc: install the Xcode command line tools");
-    assert!(status.success(), "swiftc failed on {SOURCES:?}");
+        .map_err(|source| BuildError::Start {
+            command: SWIFTC.to_string(),
+            source,
+        })?;
+    // The compiler output streams to the terminal, so there is no stderr to show here.
+    if !status.success() {
+        return Err(BuildError::Failed {
+            command: SWIFTC.to_string(),
+            status,
+            stderr: String::new(),
+        });
+    }
 
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=wattopbridge");
     // The Swift runtime ships with macOS. The linker needs the SDK and toolchain stubs.
-    let xcrun = |args: &[&str]| {
+    let xcrun = |args: &[&str]| -> Result<String, BuildError> {
+        let command = format!("xcrun {}", args.join(" "));
         let out = Command::new("xcrun")
             .args(args)
             .output()
-            .expect("run xcrun");
-        assert!(out.status.success(), "xcrun failed on {args:?}");
+            .map_err(|source| BuildError::Start {
+                command: command.clone(),
+                source,
+            })?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(BuildError::Failed {
+                command,
+                status: out.status,
+                stderr,
+            });
+        }
         let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        assert!(!text.is_empty(), "xcrun printed nothing for {args:?}");
-        text
+        if text.is_empty() {
+            return Err(BuildError::Empty { command });
+        }
+        Ok(text)
     };
-    let sdk = xcrun(&["--show-sdk-path"]);
+    let sdk = xcrun(&["--show-sdk-path"])?;
     println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
-    if let Some(bin) = PathBuf::from(xcrun(&["-f", "swiftc"])).parent() {
+    if let Some(bin) = PathBuf::from(xcrun(&["-f", "swiftc"])?).parent() {
         let toolchain = bin.join("../lib/swift/macosx");
         println!("cargo:rustc-link-search=native={}", toolchain.display());
     }
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+    Ok(())
 }
