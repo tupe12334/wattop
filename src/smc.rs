@@ -192,7 +192,8 @@ mod tests {
     #[test]
     fn decodes_flt_little_endian() {
         let t = u32::from_be_bytes(*b"flt ");
-        assert_eq!(decode_f32(t, &58.5f32.to_le_bytes()).unwrap(), 58.5);
+        let got = decode_f32(t, &58.5f32.to_le_bytes()).unwrap();
+        assert_eq!(got.to_bits(), 58.5f32.to_bits());
         assert!(decode_f32(u32::from_be_bytes(*b"ui32"), &[0; 4]).is_err());
         assert!(decode_f32(t, &[0; 3]).is_err());
     }
