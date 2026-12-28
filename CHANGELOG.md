@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.5](https://github.com/tupe12334/wattop/compare/wattop-v0.6.4...wattop-v0.6.5) (2026-12-28)
+
+
+### Bug Fixes
+
+* **widget:** disambiguate cos call in LoopRing point ([#53](https://github.com/tupe12334/wattop/issues/53)) ([4ed3baf](https://github.com/tupe12334/wattop/commit/4ed3baf525e3bc9e9f470979db4df15d8721a0b1))
+
 ## [0.6.4](https://github.com/tupe12334/wattop/compare/wattop-v0.6.3...wattop-v0.6.4) (2026-12-28)
 
 
