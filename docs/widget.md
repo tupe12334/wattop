@@ -92,9 +92,9 @@ killall chronod
 
 A widget cannot animate. macOS draws it from a saved picture of each reading. A widget also gets no event when it comes on screen. So the menu-bar app decides when the widget reloads.
 
-The app looks at the window list once per second. It asks WidgetKit for a reload only while the user can see a desktop widget:
+The app checks the window list once per second while a desktop widget shows. While no widget shows, it checks every third sample, about every three seconds. It asks WidgetKit for a reload only while the user can see a desktop widget:
 
-- It reloads when a desktop widget has been on screen for about one second. That is when the user shows the desktop, moves the window that covered it, changes Space, unlocks the screen or wakes the display. A swipe between Spaces shows the desktop for a moment. That does not count.
+- It reloads when two scans in a row see a desktop widget. The first scan can wait up to three seconds after the desktop shows. The second scan comes one second later. This happens when the user shows the desktop, moves the window that covered it, changes Space, unlocks the screen or wakes the display. A swipe between Spaces shows the desktop for a moment. That does not count.
 - It reloads every 20 seconds while a widget stays on screen. The IORegistry watts change about that often.
 - It reloads at once when a charger is plugged in or unplugged, or when a port starts or stops to power a device, while a widget is on screen.
 - It never reloads while every desktop widget is hidden, the screen is locked or the display sleeps.
