@@ -2,6 +2,7 @@
 //! WidgetKit has no "now visible" event for a widget, so the app watches the window list.
 //! The Swift side is in app/swift/WidgetBridge.swift.
 
+use std::fmt;
 use std::time::{Duration, Instant};
 
 /// Time between reloads while a widget stays on screen.
@@ -14,13 +15,37 @@ unsafe extern "C" {
     fn wattop_widgets_on_screen() -> i32;
 }
 
-/// Maps the Swift code to Some(true) when a widget shows, Some(false) when none does,
-/// and None when the window list could not be read.
-fn screen_state(code: i32) -> Option<bool> {
+/// Why the app cannot tell if a desktop widget shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ScreenError {
+    /// macOS gave no window list.
+    WindowListUnreadable,
+    /// The Swift side returned a code that the app does not know.
+    UnknownCode(i32),
+}
+
+impl fmt::Display for ScreenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::WindowListUnreadable => write!(
+                f,
+                "[widget-window-list] cannot read the macOS window list, so the desktop widget waits to reload. The app tries again on the next sample"
+            ),
+            Self::UnknownCode(code) => write!(
+                f,
+                "[widget-screen-code] the window check returned the unknown code {code}, so the desktop widget waits to reload. The app tries again on the next sample"
+            ),
+        }
+    }
+}
+
+/// Maps the Swift code to true when a widget shows and false when none does.
+fn screen_state(code: i32) -> Result<bool, ScreenError> {
     match code {
-        1 => Some(true),
-        0 => Some(false),
-        _ => None,
+        1 => Ok(true),
+        0 => Ok(false),
+        -1 => Err(ScreenError::WindowListUnreadable),
+        code => Err(ScreenError::UnknownCode(code)),
     }
 }
 
@@ -41,6 +66,8 @@ pub struct Reloader {
     skip: u32,
     /// What the port did at the last sample.
     port: Option<Port>,
+    /// Why the last scan failed, or None when it worked.
+    error: Option<ScreenError>,
 }
 
 /// What the power port does: a charger is plugged in, and a port powers a device.
@@ -60,6 +87,10 @@ impl Reloader {
         }
         // SAFETY: both functions take no arguments, keep no pointers and are thread-safe.
         let visible = screen_state(unsafe { wattop_widgets_on_screen() });
+        if let Some(err) = new_error(self.error, visible.err()) {
+            eprintln!("wattop: {err}");
+        }
+        self.error = visible.err();
         (self.seen, self.skip) = after_scan(self.seen, visible);
         let changed = port.is_some() && self.port.is_some() && port != self.port;
         if port.is_some() {
@@ -73,14 +104,20 @@ impl Reloader {
     }
 }
 
+/// The error to print: only when it starts or changes, so that a failure that stays
+/// does not print on every sample.
+fn new_error(last: Option<ScreenError>, now: Option<ScreenError>) -> Option<ScreenError> {
+    now.filter(|_| now != last)
+}
+
 /// The new `seen` and `skip` counts after a scan. Scans run on every sample while a
 /// widget shows, and less often while none does. An unreadable window list clears both
 /// counts, so the next sample scans again.
-fn after_scan(seen: u32, visible: Option<bool>) -> (u32, u32) {
+fn after_scan(seen: u32, visible: Result<bool, ScreenError>) -> (u32, u32) {
     match visible {
-        Some(true) => (seen.saturating_add(1), 0),
-        Some(false) => (0, HIDDEN_SCAN_EVERY - 1),
-        None => (0, 0),
+        Ok(true) => (seen.saturating_add(1), 0),
+        Ok(false) => (0, HIDDEN_SCAN_EVERY - 1),
+        Err(_) => (0, 0),
     }
 }
 
@@ -103,23 +140,34 @@ mod tests {
 
     #[test]
     fn hidden_widget_backs_off_and_visible_widget_scans_every_sample() {
-        assert_eq!(after_scan(5, Some(false)), (0, HIDDEN_SCAN_EVERY - 1));
-        assert_eq!(after_scan(0, Some(true)), (1, 0));
-        assert_eq!(after_scan(u32::MAX, Some(true)), (u32::MAX, 0));
+        assert_eq!(after_scan(5, Ok(false)), (0, HIDDEN_SCAN_EVERY - 1));
+        assert_eq!(after_scan(0, Ok(true)), (1, 0));
+        assert_eq!(after_scan(u32::MAX, Ok(true)), (u32::MAX, 0));
     }
 
     #[test]
     fn unreadable_window_list_scans_again_on_the_next_sample() {
-        assert_eq!(after_scan(5, None), (0, 0));
-        assert_eq!(after_scan(0, None), (0, 0));
+        let unreadable = Err(ScreenError::WindowListUnreadable);
+        assert_eq!(after_scan(5, unreadable), (0, 0));
+        assert_eq!(after_scan(0, unreadable), (0, 0));
+    }
+
+    #[test]
+    fn scan_error_prints_when_it_starts_and_not_on_each_sample() {
+        let unreadable = Some(ScreenError::WindowListUnreadable);
+        assert_eq!(new_error(None, unreadable), unreadable);
+        assert_eq!(new_error(unreadable, unreadable), None);
+        assert_eq!(new_error(unreadable, None), None);
+        let unknown = Some(ScreenError::UnknownCode(2));
+        assert_eq!(new_error(unreadable, unknown), unknown);
     }
 
     #[test]
     fn swift_code_maps_to_screen_state() {
-        assert_eq!(screen_state(1), Some(true));
-        assert_eq!(screen_state(0), Some(false));
-        assert_eq!(screen_state(-1), None);
-        assert_eq!(screen_state(2), None);
+        assert_eq!(screen_state(1), Ok(true));
+        assert_eq!(screen_state(0), Ok(false));
+        assert_eq!(screen_state(-1), Err(ScreenError::WindowListUnreadable));
+        assert_eq!(screen_state(2), Err(ScreenError::UnknownCode(2)));
     }
 
     #[test]
