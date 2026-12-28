@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.6](https://github.com/tupe12334/wattop/compare/wattop-v0.6.5...wattop-v0.6.6) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** restart the menu-bar app when the sampler loop hangs ([#46](https://github.com/tupe12334/wattop/issues/46)) ([88d4715](https://github.com/tupe12334/wattop/commit/88d4715108d84b68f46156037953838c4cf14380)), closes [#41](https://github.com/tupe12334/wattop/issues/41)
+
 ## [0.6.5](https://github.com/tupe12334/wattop/compare/wattop-v0.6.4...wattop-v0.6.5) (2026-12-28)
 
 
