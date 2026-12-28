@@ -291,7 +291,10 @@ extern "C" fn clicked(id: *const c_char) {
     // SAFETY: Swift passes a C string that lives until this call returns.
     let id = unsafe { CStr::from_ptr(id) }.to_string_lossy();
     if let Some((app, handler)) = ON_CLICK.get() {
-        handler(app, &id);
+        // A panic must not unwind into Swift, which would abort the app.
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(app, &id))).is_err() {
+            eprintln!("wattop: menu action {id} panicked");
+        }
     }
 }
 
