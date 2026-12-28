@@ -51,7 +51,7 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: UnsafePointer<CChar>, 
     do {
         return try JSONDecoder().decode(type, from: Data(String(cString: json).utf8))
     } catch {
-        NSLog("wattop: bad %@ JSON: %@", what, String(describing: error))
+        NSLog("level=error app=wattop msg=\"bad %@ JSON\" cause=%@", what, String(describing: error).debugDescription)
         return nil
     }
 }

@@ -1,7 +1,8 @@
 //! Menu-bar app: shows live power stats in the macOS menu bar.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::process::Command;
+use std::io::ErrorKind;
+use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent};
@@ -10,60 +11,118 @@ use wattop::{smc, telemetry::Sample};
 
 mod bar;
 mod cli_link;
+mod error;
+mod log;
 mod widget;
 
 use bar::{Preset, View};
+use error::AppError;
 
 /// Latest sample and the menu's own state. Managed as app state behind a Mutex.
 struct Shared {
     preset: Preset,
-    /// `None` until the first sample arrives.
+    /// `None` until the first sample arrives. An `Err` holds the short message for the menu.
     last: Option<Result<Sample, String>>,
     /// Result of the last "Install Command-Line Tool" click.
     note: String,
 }
 
 /// Holds one `Preset::id` as a JSON string, in the app config directory. On macOS that is
-/// ~/Library/Application Support/<identifier in tauri.conf.json>. A missing or invalid file
-/// means the default view. Versions up to 0.5.0 used selection.json, which is no longer read.
+/// ~/Library/Application Support/<identifier in tauri.conf.json>. A missing file means the
+/// default view, and logs nothing. An invalid file logs and means the default view too.
+/// Versions up to 0.5.0 used selection.json, which is no longer read.
 const PRESET_FILE: &str = "preset.json";
 
+/// The last login-item check that failed. A repeat stays quiet until a check succeeds.
+static LOGIN_CHECK: Mutex<Option<String>> = Mutex::new(None);
+
 fn load_preset(app: &AppHandle) -> Preset {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .and_then(|d| std::fs::read_to_string(d.join(PRESET_FILE)).ok())
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    let dir = match app.path().app_config_dir() {
+        Ok(dir) => dir,
+        Err(e) => {
+            log::error(&AppError::ConfigDir {
+                cause: e.to_string(),
+            });
+            return Preset::default();
+        }
+    };
+    let path = dir.join(PRESET_FILE);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+            log::error(&AppError::ParsePreset {
+                path,
+                cause: e.to_string(),
+            });
+            Preset::default()
+        }),
+        Err(e) if e.kind() == ErrorKind::NotFound => Preset::default(),
+        Err(e) => {
+            log::error(&AppError::ReadPreset {
+                path,
+                cause: e.to_string(),
+            });
+            Preset::default()
+        }
+    }
 }
 
 fn save_preset(app: &AppHandle, preset: Preset) {
     let dir = match app.path().app_config_dir() {
         Ok(dir) => dir,
         Err(e) => {
-            eprintln!("wattop: cannot find the config folder to save the view: {e}");
+            log::error(&AppError::ConfigDir {
+                cause: e.to_string(),
+            });
             return;
         }
     };
-    // A failed save would quietly bring back the default view at the next launch, so say why.
+    // A failed save would quietly bring back the default view at the next launch, so log why.
     if let Err(e) = std::fs::create_dir_all(&dir) {
-        eprintln!("wattop: cannot create {}: {e}", dir.display());
+        log::error(&AppError::CreateDir {
+            path: dir,
+            cause: e.to_string(),
+        });
         return;
     }
     let path = dir.join(PRESET_FILE);
     match serde_json::to_string(&preset) {
         Ok(json) => {
             if let Err(e) = std::fs::write(&path, json) {
-                eprintln!("wattop: cannot save the view to {}: {e}", path.display());
+                log::error(&AppError::SavePreset {
+                    path,
+                    cause: e.to_string(),
+                });
             }
         }
-        Err(e) => eprintln!("wattop: cannot encode the view: {e}"),
+        Err(e) => log::error(&AppError::EncodePreset {
+            cause: e.to_string(),
+        }),
+    }
+}
+
+/// Whether launch at login is on. A failed check counts as off, and logs once until it works.
+fn login_on(app: &AppHandle) -> bool {
+    let mut seen = LOGIN_CHECK.lock().unwrap_or_else(|e| e.into_inner());
+    match app.autolaunch().is_enabled() {
+        Ok(on) => {
+            *seen = None;
+            on
+        }
+        Err(e) => {
+            log::error_once(
+                &mut seen,
+                &AppError::LoginRead {
+                    cause: e.to_string(),
+                },
+            );
+            false
+        }
     }
 }
 
 /// Changes the shared state, then shows it.
 fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
-    let login = app.autolaunch().is_enabled().unwrap_or(false);
+    let login = login_on(app);
     let state = app.state::<Mutex<Shared>>();
     let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
     change(&mut g);
@@ -75,7 +134,7 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
 
 /// Runs the bundled TUI in iTerm2 when present, else `wattop` from PATH in Terminal.
 fn open_dashboard() {
-    let _ = match cli_link::bundled_cli() {
+    let spawned = match cli_link::bundled_cli() {
         Some(p) => {
             let cmd = p
                 .display()
@@ -90,6 +149,25 @@ fn open_dashboard() {
             .args(["-e", r#"tell application "Terminal" to do script "wattop""#])
             .spawn(),
     };
+    match spawned {
+        Ok(child) => wait_for_script(child),
+        Err(e) => log::error(&AppError::OpenDashboard {
+            cause: e.to_string(),
+        }),
+    }
+}
+
+/// Logs a failed `osascript` run. It waits on its own thread, so the menu keeps working.
+fn wait_for_script(mut child: Child) {
+    std::thread::spawn(move || match child.wait() {
+        Ok(status) if status.success() => {}
+        Ok(status) => log::error(&AppError::DashboardExit {
+            cause: status.to_string(),
+        }),
+        Err(e) => log::error(&AppError::DashboardExit {
+            cause: e.to_string(),
+        }),
+    });
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
@@ -101,11 +179,14 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "login" => {
             let al = app.autolaunch();
-            let _ = if al.is_enabled().unwrap_or(false) {
-                al.disable()
-            } else {
-                al.enable()
-            };
+            let enable = !login_on(app);
+            let result = if enable { al.enable() } else { al.disable() };
+            if let Err(e) = result {
+                log::error(&AppError::LoginSet {
+                    enable,
+                    cause: e.to_string(),
+                });
+            }
             update(app, |_| ());
         }
         "open" => open_dashboard(),
@@ -130,11 +211,34 @@ fn setup(app: &mut tauri::App) {
     update(&handle, |_| ());
 
     // Same sampling as the TUI: the SMC is opened once and read every tick.
-    let smc = smc::Smc::open().ok();
+    let smc = match smc::Smc::open() {
+        Ok(smc) => Some(smc),
+        Err(e) => {
+            // The sampler still runs, on the IORegistry watts.
+            log::warn(&AppError::SmcOpen {
+                cause: format!("{e:#}"),
+            });
+            None
+        }
+    };
     std::thread::spawn(move || {
         let mut widget = widget::Reloader::default();
+        // The last sample failure logged. A repeat stays quiet until a sample succeeds.
+        let mut seen = None;
         loop {
-            let r = wattop::sample(smc.as_ref()).map_err(|e| format!("{e:#}"));
+            let r = match wattop::sample(smc.as_ref()) {
+                Ok(s) => {
+                    seen = None;
+                    Ok(s)
+                }
+                Err(e) => {
+                    let err = AppError::Sample {
+                        cause: format!("{e:#}"),
+                    };
+                    log::error_once(&mut seen, &err);
+                    Err(err.to_string())
+                }
+            };
             let port = r
                 .as_ref()
                 .ok()
