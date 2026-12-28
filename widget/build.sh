@@ -7,6 +7,10 @@
 set -eu
 cd "$(dirname "$0")"
 
+# Every failure names this run, so a log line can be matched to one build.
+RUN=$(date -u +%Y%m%dT%H%M%SZ)-$$
+fail() { echo "widget/build.sh [run $RUN]: $1" >&2; exit 1; }
+
 BUNDLE_ID=${WIDGET_BUNDLE_ID:-io.github.tupe12334.wattop.widget}
 IDENTITY=${WIDGET_SIGN_IDENTITY:-${APPLE_SIGNING_IDENTITY:--}}
 VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' ../Cargo.toml | head -n 1)
@@ -14,10 +18,13 @@ APPEX=build/WattopWidget.appex
 
 # Both values go into a sed replacement, where "/", "&" and "\\" have a meaning.
 case $BUNDLE_ID in
-    '' | *[!A-Za-z0-9.-]*) echo "Invalid WIDGET_BUNDLE_ID: $BUNDLE_ID" >&2; exit 1 ;;
+    '' | *[!A-Za-z0-9.-]*)
+        fail "Invalid WIDGET_BUNDLE_ID: $BUNDLE_ID. Use only letters, digits, \".\" and \"-\", for example io.github.tupe12334.wattop.widget." ;;
 esac
 case $VERSION in
-    '' | *[!A-Za-z0-9.+-]*) echo "Invalid version in Cargo.toml: $VERSION" >&2; exit 1 ;;
+    '') fail 'No version = "..." line found in ../Cargo.toml.' ;;
+    *[!A-Za-z0-9.+-]*)
+        fail "Invalid version in ../Cargo.toml: $VERSION. Use only letters, digits, \".\", \"+\" and \"-\", for example 1.2.3." ;;
 esac
 
 rm -rf "$APPEX"
