@@ -359,7 +359,14 @@ mod tests {
         apply_live_power(&mut s, Some(0.0), Some(35.0)); // 0 W on a 60 W charger: rejected
         assert_eq!(s.input_w.to_bits(), 1.0f64.to_bits());
         apply_live_power(&mut s, Some(58.5), Some(35.0));
-        assert_eq!((s.input_w, s.load_w, s.battery_w), (58.5, 35.0, 23.5));
+        assert_eq!(
+            (
+                s.input_w.to_bits(),
+                s.load_w.to_bits(),
+                s.battery_w.to_bits()
+            ),
+            (58.5f64.to_bits(), 35.0f64.to_bits(), 23.5f64.to_bits())
+        );
     }
 
     const PMSET_LPM_ON: &str = "System-wide power settings:\nCurrently in use:\n standby              1\n disksleep            10\n hibernatemode        3\n lowpowermode         1\n womp                 1\n";
