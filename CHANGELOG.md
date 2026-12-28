@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/tupe12334/wattop/compare/wattop-v0.6.0...wattop-v0.6.1) (2026-12-28)
+
+
+### Documentation
+
+* say when a release PR waits for the next push, and how a release recovers ([#28](https://github.com/tupe12334/wattop/issues/28)) ([8b2c90d](https://github.com/tupe12334/wattop/commit/8b2c90db6d48f4e53fcf6ad6f5da05678be36adc)), closes [#24](https://github.com/tupe12334/wattop/issues/24)
+
 ## [0.6.0](https://github.com/tupe12334/wattop/compare/wattop-v0.5.0...wattop-v0.6.0) (2026-12-21)
 
 
