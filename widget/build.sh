@@ -14,7 +14,8 @@ on_exit() {
   [ "$code" -eq 0 ] || echo "widget/build.sh [run $RUN]: stopped with exit code $code. Read the output above for the cause." >&2
 }
 trap on_exit EXIT
-fail() { echo "widget/build.sh [run $RUN]: $1" >&2; exit 1; }
+# It prints its own cause, so the exit trap must not add a second line.
+fail() { trap - EXIT; echo "widget/build.sh [run $RUN]: $1" >&2; exit 1; }
 
 BUNDLE_ID=${WIDGET_BUNDLE_ID:-io.github.tupe12334.wattop.widget}
 IDENTITY=${WIDGET_SIGN_IDENTITY:-${APPLE_SIGNING_IDENTITY:--}}

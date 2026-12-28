@@ -21,16 +21,18 @@ public func wattopWidgetReload() {
     }
 }
 
-/// Returns 1 when the user can see a desktop widget: one is on the current Space and no window
-/// covers all of it. Returns 0 when none is visible, including when the display sleeps or the
-/// screen is locked. Returns -1 when the window list could not be read.
+/// Sets `visible` to true when the user can see a desktop widget: one is on the current Space
+/// and no window covers all of it. Sets it to false when none is visible, including when the
+/// display sleeps or the screen is locked. Returns false, and leaves `visible` as it is, when
+/// the window list could not be read.
 /// The window list gives no widget names without the Screen Recording permission, so any
 /// desktop widget counts, not only Power Flow.
 @_cdecl("wattop_widgets_on_screen")
-public func wattopWidgetsOnScreen() -> Int32 {
-    autoreleasepool { () -> Int32 in
-        guard let visible = widgetsOnScreen() else { return -1 }
-        return visible ? 1 : 0
+public func wattopWidgetsOnScreen(_ visible: UnsafeMutablePointer<Bool>) -> Bool {
+    autoreleasepool { () -> Bool in
+        guard let seen = widgetsOnScreen() else { return false }
+        visible.pointee = seen
+        return true
     }
 }
 
