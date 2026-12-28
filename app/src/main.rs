@@ -23,6 +23,9 @@ struct Shared {
     last: Option<Result<Sample, String>>,
     /// Result of the last "Install Command-Line Tool" click.
     note: String,
+    /// Whether the app starts at login. Read at start and after a login click, so a change
+    /// made in System Settings shows only after a restart.
+    login: bool,
 }
 
 /// Holds one `Preset::id` as a JSON string, in the app config directory. On macOS that is
@@ -65,14 +68,13 @@ fn save_preset(app: &AppHandle, preset: Preset) {
 
 /// Changes the shared state, then shows it.
 fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
-    let login = app.autolaunch().is_enabled().unwrap_or(false);
     let state = app.state::<Mutex<Shared>>();
     let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
     change(&mut g);
     // Send it under the lock, so that two threads cannot show their readings out of order.
     // This cannot deadlock only because `wattop_bar_update` hands the drawing to the main thread
     // and returns. If it ever calls back into `on_menu` before it returns, unlock first.
-    bar::show(&View::new(g.last.as_ref(), g.preset, login, &g.note));
+    bar::show(&View::new(g.last.as_ref(), g.preset, g.login, &g.note));
 }
 
 /// Runs the bundled TUI in iTerm2 when present, else `wattop` from PATH in Terminal.
@@ -127,7 +129,8 @@ fn on_menu(app: &AppHandle, id: &str) {
             } else {
                 al.enable()
             };
-            update(app, |_| ());
+            let on = al.is_enabled().unwrap_or(false);
+            update(app, |s| s.login = on);
         }
         "open" => open_dashboard(),
         "install_cli" => {
@@ -146,6 +149,7 @@ fn setup(app: &mut tauri::App) {
         preset: load_preset(&handle),
         last: None,
         note: String::new(),
+        login: handle.autolaunch().is_enabled().unwrap_or(false),
     }));
     bar::start(handle.clone(), on_menu);
     update(&handle, |_| ());
