@@ -4,7 +4,7 @@ use std::process::{Command, ExitStatus};
 
 fn main() {
     if let Err(err) = swift_bridge() {
-        eprintln!("error: {err}");
+        eprintln!("error [{}]: {err}", err.code());
         std::process::exit(1);
     }
     tauri_build::build()
@@ -12,6 +12,11 @@ fn main() {
 
 /// Why the Swift bridge did not build. `main` prints it.
 enum BuildError {
+    /// Cargo did not set a variable that every build script gets.
+    Env {
+        name: &'static str,
+        source: std::env::VarError,
+    },
     /// The command could not start, for example because `xcrun` is missing.
     Start {
         command: String,
@@ -29,9 +34,27 @@ enum BuildError {
 
 const INSTALL: &str = "install the Xcode command line tools with `xcode-select --install`";
 
+impl BuildError {
+    /// A fixed code to search for in a build log.
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Env { .. } => "bridge-env",
+            Self::Start { .. } => "bridge-start",
+            Self::Failed { .. } => "bridge-failed",
+            Self::Empty { .. } => "bridge-empty",
+        }
+    }
+}
+
 impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Env { name, source } => {
+                write!(
+                    f,
+                    "could not read `{name}`: {source}. Cargo sets it, so build with `cargo build`."
+                )
+            }
             Self::Start { command, source } => {
                 write!(
                     f,
@@ -43,16 +66,12 @@ impl fmt::Display for BuildError {
                 status,
                 stderr,
             } => {
-                let code = match status.code() {
-                    Some(code) => format!("exit code {code}"),
-                    None => "no exit code".to_string(),
-                };
-                write!(f, "`{command}` failed with {code}.")?;
-                if stderr.is_empty() {
-                    write!(
-                        f,
-                        " Read the output above, which holds the compiler errors."
-                    )?;
+                // The status names the exit code, or the signal that killed the command.
+                write!(f, "`{command}` failed with {status}.")?;
+                if stderr.is_empty() && status.code().is_none() {
+                    write!(f, " Something stopped it, so run the build again.")?;
+                } else if stderr.is_empty() {
+                    write!(f, " Read the output above for the cause.")?;
                 } else if stderr.ends_with('.') {
                     write!(f, " {stderr}")?;
                 } else {
@@ -78,13 +97,12 @@ fn swift_bridge() -> Result<(), BuildError> {
     for source in SOURCES {
         println!("cargo:rerun-if-changed={source}");
     }
-    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    let env =
+        |name: &'static str| std::env::var(name).map_err(|source| BuildError::Env { name, source });
+    let out = PathBuf::from(env("OUT_DIR")?);
     let lib = out.join("libwattopbridge.a");
     // Swift names the Rust `aarch64` arch `arm64`. Other arches have the same name.
-    let arch = match std::env::var("CARGO_CFG_TARGET_ARCH")
-        .expect("target arch")
-        .as_str()
-    {
+    let arch = match env("CARGO_CFG_TARGET_ARCH")?.as_str() {
         "aarch64" => "arm64".to_string(),
         other => other.to_string(),
     };
