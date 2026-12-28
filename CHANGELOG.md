@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.4](https://github.com/tupe12334/wattop/compare/wattop-v0.6.3...wattop-v0.6.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **widget:** close widget build and reload follow-ups from [#18](https://github.com/tupe12334/wattop/issues/18) ([#40](https://github.com/tupe12334/wattop/issues/40)) ([18f3287](https://github.com/tupe12334/wattop/commit/18f328741b3150c04fd32fa1b102fa239070a750))
+
 ## [0.6.3](https://github.com/tupe12334/wattop/compare/wattop-v0.6.2...wattop-v0.6.3) (2026-12-28)
 
 
