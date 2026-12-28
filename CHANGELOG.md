@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/tupe12334/wattop/compare/wattop-v0.6.2...wattop-v0.6.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** update serde_json to 1.0.157 for RUSTSEC-2026-0649/0650 ([#31](https://github.com/tupe12334/wattop/issues/31)) ([0152be8](https://github.com/tupe12334/wattop/commit/0152be8f9bbefced647decd9c1734442e53e8b99))
+
 ## [0.6.2](https://github.com/tupe12334/wattop/compare/wattop-v0.6.1...wattop-v0.6.2) (2026-12-28)
 
 
