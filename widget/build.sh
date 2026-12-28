@@ -9,6 +9,11 @@ cd "$(dirname "$0")"
 
 # Every failure names this run, so a log line can be matched to one build.
 RUN=$(date -u +%Y%m%dT%H%M%SZ)-$$
+on_exit() {
+  code=$?
+  [ "$code" -eq 0 ] || echo "widget/build.sh [run $RUN]: stopped with exit code $code. Read the output above for the cause." >&2
+}
+trap on_exit EXIT
 fail() { echo "widget/build.sh [run $RUN]: $1" >&2; exit 1; }
 
 BUNDLE_ID=${WIDGET_BUNDLE_ID:-io.github.tupe12334.wattop.widget}
