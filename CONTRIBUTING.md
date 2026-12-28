@@ -40,15 +40,22 @@ cargo publish --dry-run -p wattop
 
 ## Git hooks
 
-The repo has a pre-push hook in `.githooks/pre-push`. It runs the CI checks that work on your machine: format, clippy, tests, `cargo deny` and `linecheck`. Clippy and the tests need macOS, so other hosts skip them. The hook skips `cargo deny` and `linecheck` with a hint when they are not installed.
-
-Turn it on once in each clone:
+The repo has a pre-push hook in `.githooks/pre-push`. Turn it on once in each clone:
 
 ```sh
 git config core.hooksPath .githooks
 ```
 
-The hook builds the app sidecar when it is missing. `cargo publish --dry-run` and the widget build stay CI-only.
+The hook runs these CI checks:
+
+- `cargo fmt --all --check`.
+- `cargo clippy` and `cargo test`, on macOS only. Other hosts skip them, because the crate links Apple frameworks.
+- `cargo deny check`, when `cargo-deny` is installed. Otherwise the hook skips it with a hint.
+- `linecheck .`, when `linecheck` is installed. Otherwise the hook skips it with a hint. CI pins linecheck v1.2.2. The hook uses whatever version is on your `PATH`.
+
+These stay CI-only: `cargo publish --dry-run` and the widget build.
+
+The hook builds the app sidecar (`app/binaries/wattop-aarch64-apple-darwin`) only when the file is missing. It does not rebuild a stale sidecar. To rebuild it, delete the file and push again, or build it by hand.
 
 Skip it for one push with `git push --no-verify`.
 
