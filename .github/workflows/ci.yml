@@ -78,3 +78,25 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
+
+  cargo-deny-alert:
+    name: Open an issue for a failed weekly run
+    needs: cargo-deny
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Weekly cargo-deny run failed
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open an issue unless one is already open
+        run: |
+          open_titles=$(gh issue list --state open --limit 100 --json title --jq '.[].title')
+          if grep -Fxq "$TITLE" <<< "$open_titles"; then
+            echo "An open issue already exists. Nothing to do."
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "The weekly cargo-deny run failed: $RUN_URL"
