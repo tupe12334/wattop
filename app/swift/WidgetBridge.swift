@@ -21,21 +21,26 @@ public func wattopWidgetReload() {
     }
 }
 
-/// True when the user can see a desktop widget: one is on the current Space and no window
-/// covers all of it. False when the display sleeps or the screen is locked.
+/// Returns 1 when the user can see a desktop widget: one is on the current Space and no window
+/// covers all of it. Returns 0 when none is visible, including when the display sleeps or the
+/// screen is locked. Returns -1 when the window list could not be read.
 /// The window list gives no widget names without the Screen Recording permission, so any
 /// desktop widget counts, not only Power Flow.
 @_cdecl("wattop_widgets_on_screen")
-public func wattopWidgetsOnScreen() -> Bool {
-    autoreleasepool { widgetsOnScreen() }
+public func wattopWidgetsOnScreen() -> Int32 {
+    autoreleasepool { () -> Int32 in
+        guard let visible = widgetsOnScreen() else { return -1 }
+        return visible ? 1 : 0
+    }
 }
 
-private func widgetsOnScreen() -> Bool {
+/// True or false when the window list was read. Nil when it could not be read.
+private func widgetsOnScreen() -> Bool? {
     let session = CGSessionCopyCurrentDictionary() as? [String: Any]
     if session?["CGSSessionScreenIsLocked"] as? Bool == true { return false }
     if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return false }
     let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
-    guard let windows = onScreen as? [[String: Any]] else { return false }
+    guard let windows = onScreen as? [[String: Any]] else { return nil }
 
     // The list runs front to back. App windows seen so far can cover what comes after them.
     var covers: [CGRect] = []

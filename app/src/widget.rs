@@ -11,7 +11,17 @@ const INTERVAL: Duration = Duration::from_secs(20);
 
 unsafe extern "C" {
     fn wattop_widget_reload();
-    fn wattop_widgets_on_screen() -> bool;
+    fn wattop_widgets_on_screen() -> i32;
+}
+
+/// Maps the Swift code to Some(true) when a widget shows, Some(false) when none does,
+/// and None when the window list could not be read.
+fn screen_state(code: i32) -> Option<bool> {
+    match code {
+        1 => Some(true),
+        0 => Some(false),
+        _ => None,
+    }
 }
 
 /// Samples in a row that must see a widget before the first reload. A swipe between
@@ -49,7 +59,7 @@ impl Reloader {
             return;
         }
         // SAFETY: both functions take no arguments, keep no pointers and are thread-safe.
-        let visible = unsafe { wattop_widgets_on_screen() };
+        let visible = screen_state(unsafe { wattop_widgets_on_screen() });
         (self.seen, self.skip) = after_scan(self.seen, visible);
         let changed = port.is_some() && self.port.is_some() && port != self.port;
         if port.is_some() {
@@ -64,12 +74,13 @@ impl Reloader {
 }
 
 /// The new `seen` and `skip` counts after a scan. Scans run on every sample while a
-/// widget shows, and less often while none does.
-fn after_scan(seen: u32, visible: bool) -> (u32, u32) {
-    if visible {
-        (seen.saturating_add(1), 0)
-    } else {
-        (0, HIDDEN_SCAN_EVERY - 1)
+/// widget shows, and less often while none does. An unreadable window list clears both
+/// counts, so the next sample scans again.
+fn after_scan(seen: u32, visible: Option<bool>) -> (u32, u32) {
+    match visible {
+        Some(true) => (seen.saturating_add(1), 0),
+        Some(false) => (0, HIDDEN_SCAN_EVERY - 1),
+        None => (0, 0),
     }
 }
 
@@ -92,9 +103,41 @@ mod tests {
 
     #[test]
     fn hidden_widget_backs_off_and_visible_widget_scans_every_sample() {
-        assert_eq!(after_scan(5, false), (0, HIDDEN_SCAN_EVERY - 1));
-        assert_eq!(after_scan(0, true), (1, 0));
-        assert_eq!(after_scan(u32::MAX, true), (u32::MAX, 0));
+        assert_eq!(after_scan(5, Some(false)), (0, HIDDEN_SCAN_EVERY - 1));
+        assert_eq!(after_scan(0, Some(true)), (1, 0));
+        assert_eq!(after_scan(u32::MAX, Some(true)), (u32::MAX, 0));
+    }
+
+    #[test]
+    fn unreadable_window_list_scans_again_on_the_next_sample() {
+        assert_eq!(after_scan(5, None), (0, 0));
+        assert_eq!(after_scan(0, None), (0, 0));
+    }
+
+    #[test]
+    fn swift_code_maps_to_screen_state() {
+        assert_eq!(screen_state(1), Some(true));
+        assert_eq!(screen_state(0), Some(false));
+        assert_eq!(screen_state(-1), None);
+        assert_eq!(screen_state(2), None);
+    }
+
+    #[test]
+    fn skipped_sample_keeps_the_port_and_never_scans() {
+        let mut reloader = Reloader {
+            skip: 2,
+            port: Some((true, false)),
+            ..Default::default()
+        };
+        reloader.tick(Some((false, true)));
+        assert_eq!((reloader.skip, reloader.seen), (1, 0));
+        assert_eq!(reloader.port, Some((false, true)));
+        reloader.tick(None);
+        assert_eq!(reloader.skip, 0);
+        assert_eq!(reloader.seen, 0);
+        assert!(reloader.last.is_none());
+        // A failed sample does not clear the port.
+        assert_eq!(reloader.port, Some((false, true)));
     }
 
     #[test]
