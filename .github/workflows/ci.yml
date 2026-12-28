@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+    # README.md stays in because the publish dry run packages it.
+    paths-ignore: ["docs/**/*.md", "CHANGELOG.md", "CONTRIBUTING.md"]
   pull_request:
+    paths-ignore: ["docs/**/*.md", "CHANGELOG.md", "CONTRIBUTING.md"]
   # Weekly cargo-deny run, so a new RUSTSEC advisory shows up without waiting
   # for an unrelated pull request. Only the cargo-deny job runs on schedule.
   schedule:
