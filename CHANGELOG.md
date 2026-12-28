@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.2](https://github.com/tupe12334/wattop/compare/wattop-v0.6.1...wattop-v0.6.2) (2026-12-28)
+
+
+### Documentation
+
+* add cross-link to related project moadim.io ([#11](https://github.com/tupe12334/wattop/issues/11)) ([69e1f51](https://github.com/tupe12334/wattop/commit/69e1f517bb623e30aa2c8e203aaf31da3292ec59))
+* fix validation findings ([#10](https://github.com/tupe12334/wattop/issues/10)) ([e5a48b7](https://github.com/tupe12334/wattop/commit/e5a48b76801b08143d38665dd702f64446623414))
+* list what the pre-push hook runs and say the sidecar is built once ([#30](https://github.com/tupe12334/wattop/issues/30)) ([78a4363](https://github.com/tupe12334/wattop/commit/78a43634820a9c243101fd46cc1c1784d98c96e5)), closes [#27](https://github.com/tupe12334/wattop/issues/27)
+
 ## [0.6.1](https://github.com/tupe12334/wattop/compare/wattop-v0.6.0...wattop-v0.6.1) (2026-12-28)
 
 
