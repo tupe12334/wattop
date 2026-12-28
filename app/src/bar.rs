@@ -80,6 +80,7 @@ impl State {
         let still = s.battery_w.round() == 0.0;
         match s.motion() {
             _ if !s.plugged_in => State::Battery,
+            _ if (s.fully_charged || s.percent >= 100) && s.battery_w.round() < 0.0 => State::Weak,
             Motion::Holding if s.fully_charged || s.percent >= 100 => State::Full,
             Motion::Holding => State::Holding,
             _ if still => State::Holding,
@@ -393,7 +394,7 @@ mod tests {
 
     #[test]
     fn full_battery_shows_full_and_no_flow() {
-        for battery_w in [-1.5, -0.3, 0.0, 0.3, 1.5] {
+        for battery_w in [-0.3, 0.0, 0.3, 1.5] {
             let v = view(Sample {
                 percent: 100,
                 fully_charged: false,
@@ -405,6 +406,18 @@ mod tests {
             assert_eq!((v.time.as_str(), v.net.as_str()), ("Full", "0 W"));
             assert_eq!(v.columns[2], ["Battery Flow".to_string(), "0.0 W".into()]);
         }
+    }
+
+    #[test]
+    fn full_battery_on_weak_charger_shows_weak() {
+        let v = view(Sample {
+            percent: 100,
+            fully_charged: false,
+            battery_w: -1.5,
+            minutes_left: None,
+            ..charging()
+        });
+        assert_eq!(v.state, State::Weak);
     }
 
     #[test]
