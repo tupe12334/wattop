@@ -1,6 +1,7 @@
 //! Reads Mac power telemetry from the AppleSmartBattery IORegistry entry.
 
-use anyhow::{Context, Result, anyhow};
+use crate::error;
+use anyhow::{Context, Result};
 use plist::{Dictionary, Value};
 use std::process::Command;
 
@@ -120,7 +121,7 @@ fn battery_dict(bytes: &[u8]) -> Result<Dictionary> {
         .and_then(|a| a.first())
         .and_then(Value::as_dictionary)
         .cloned()
-        .ok_or_else(|| anyhow!("no AppleSmartBattery entry (desktop Mac?)"))
+        .ok_or_else(|| anyhow::Error::new(error::Error::NoBattery))
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Sample> {
@@ -263,6 +264,17 @@ fn bool_(d: &Dictionary, key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_battery_is_typed() {
+        let empty =
+            br#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><array/></plist>"#;
+        let err = parse(empty).unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<error::Error>(),
+            Some(error::Error::NoBattery)
+        ));
+    }
 
     const FIXTURE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><array><dict>

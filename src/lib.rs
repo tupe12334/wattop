@@ -1,5 +1,6 @@
 //! Power sampling shared by the terminal dashboard and the menu-bar app.
 
+pub mod error;
 pub mod smc;
 pub mod telemetry;
 
