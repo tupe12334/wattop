@@ -2,6 +2,7 @@
 //! WidgetKit has no "now visible" event for a widget, so the app watches the window list.
 //! The Swift side is in app/swift/WidgetBridge.swift.
 
+use std::ffi::{CStr, CString, c_char};
 use std::fmt;
 use std::time::{Duration, Instant};
 
@@ -13,16 +14,22 @@ const INTERVAL: Duration = Duration::from_secs(20);
 unsafe extern "C" {
     fn wattop_widget_reload();
     fn wattop_widgets_on_screen(visible: *mut bool) -> bool;
+    fn wattop_log_error(code: *const c_char, message: *const c_char);
 }
 
 /// macOS gave no window list, so the app cannot tell if a desktop widget shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct WindowListUnreadable;
 
+impl WindowListUnreadable {
+    /// A fixed code to search for in the macOS log.
+    const CODE: &CStr = c"widget-window-list";
+}
+
 impl fmt::Display for WindowListUnreadable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(
-            "[widget-window-list] cannot read the macOS window list, so the desktop widget waits to reload. The app tries again on the next sample",
+            "cannot read the macOS window list, so the desktop widget waits to reload. The app tries again on the next sample",
         )
     }
 }
@@ -37,6 +44,13 @@ fn widget_visible() -> Result<bool, WindowListUnreadable> {
     } else {
         Err(WindowListUnreadable)
     }
+}
+
+/// Writes the error to the macOS log, because nobody sees the stderr of an app that Finder started.
+fn log_error(err: WindowListUnreadable) {
+    let message = CString::new(err.to_string()).unwrap_or_default();
+    // SAFETY: both strings end in NUL and live for the whole call. The function is thread-safe.
+    unsafe { wattop_log_error(WindowListUnreadable::CODE.as_ptr(), message.as_ptr()) };
 }
 
 /// Samples in a row that must see a widget before the first reload. A swipe between
@@ -77,7 +91,7 @@ impl Reloader {
         }
         let visible = widget_visible();
         if let Some(err) = new_error(self.error, visible.err()) {
-            eprintln!("wattop: {err}");
+            log_error(err);
         }
         self.error = visible.err();
         (self.seen, self.skip) = after_scan(self.seen, visible);

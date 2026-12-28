@@ -5,8 +5,9 @@
 import AppKit
 import CoreGraphics
 import WidgetKit
+import os
 
-// Rust calls both functions from its sampling thread, which has no autorelease pool that
+// Rust calls these functions from its sampling thread, which has no autorelease pool that
 // drains. Each one runs in its own pool, or the objects AppKit and the window list
 // autorelease would pile up on every sample.
 
@@ -18,6 +19,18 @@ public func wattopWidgetReload() {
         if #available(macOS 11.0, *) {
             WidgetCenter.shared.reloadTimelines(ofKind: "power-flow")
         }
+    }
+}
+
+private let log = OSLog(subsystem: "io.github.tupe12334.wattop", category: "widget")
+
+/// Writes one error to the macOS log. `code` is a fixed code to search for.
+@_cdecl("wattop_log_error")
+public func wattopLogError(_ code: UnsafePointer<CChar>, _ message: UnsafePointer<CChar>) {
+    autoreleasepool {
+        os_log(
+            "code=%{public}@ message=%{public}@", log: log, type: .error,
+            String(cString: code) as NSString, String(cString: message) as NSString)
     }
 }
 

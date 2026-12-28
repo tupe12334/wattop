@@ -101,6 +101,12 @@ The app checks the window list often while a desktop widget shows, and less ofte
 
 The window list gives no widget names without the Screen Recording permission. So any desktop widget counts, not only Power Flow. A widget in Notification Center does not count.
 
+When macOS gives no window list, the app writes one error to the macOS log, and it tries again on the next sample. To read it:
+
+```sh
+log show --last 1h --predicate 'subsystem == "io.github.tupe12334.wattop"'
+```
+
 The rule is `due()` in [app/src/widget.rs](../app/src/widget.rs). The window check and the WidgetKit call are in [app/swift/WidgetBridge.swift](../app/swift/WidgetBridge.swift). WidgetKit has no C API, so [app/build.rs](../app/build.rs) compiles that Swift file and links it into the app.
 
 When the app does not run, the widget asks for a new reading every 15 minutes by itself. macOS can wait longer. The interval is `PowerProvider.refresh` in [widget/Sources/WattopWidget.swift](../widget/Sources/WattopWidget.swift).
