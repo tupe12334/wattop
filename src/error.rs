@@ -58,10 +58,7 @@ impl Error {
         if matches!(self, Error::SmcNotFound) {
             return None;
         }
-        Some(format!(
-            " live power is napping [{}] · watts update less often ",
-            self.code()
-        ))
+        Some(format!("live power off [{}]", self.code()))
     }
 
     /// The exit message for a failed SMC open. A missing SMC gives none, as in `power_hint`.
@@ -72,11 +69,13 @@ impl Error {
         let next = if debug {
             format!("Cause: {self}")
         } else {
-            "Run `WATTOP_DEBUG=1 wattop` to see the cause.".to_string()
+            "Run wattop again. If live power stays off, run `WATTOP_DEBUG=1 wattop` to see the cause."
+                .to_string()
         };
         Some(format!(
-            "error: live power was off [{}], because wattop could not reach the power sensor. \
-             The sensor took a nap, so the watts came from the battery data, which updates less often. {next}",
+            "note: live power was off [{}]: wattop could not open the power sensor. \
+             The watts came from the battery data, which updates less often. \
+             No electrons were harmed. {next}",
             self.code()
         ))
     }

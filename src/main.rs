@@ -21,7 +21,7 @@ use wattop::{error::Error, smc, telemetry::Sample};
 const HISTORY: usize = 300; // 5 minutes at 1 Hz
 const TICK: Duration = Duration::from_secs(1); // data refresh
 const FRAME: Duration = Duration::from_millis(200); // redraw, drives flow animation
-const INSTALL_HINT: &str = " menu-bar app not installed · run: wattop install-app ";
+const INSTALL_HINT: &str = "menu bar: run wattop install-app";
 
 struct App {
     history: VecDeque<Sample>,
@@ -31,8 +31,8 @@ struct App {
     smc: Option<smc::Smc>,
     /// Port positions for this Mac model, None when unverified.
     ports: Option<&'static [silhouette::PortPos]>,
-    /// Chart footer hint: live power is off, else the menu-bar app is missing.
-    hint: Option<String>,
+    /// Chart footer hints: live power is off, the menu-bar app is missing.
+    hints: Vec<String>,
 }
 
 impl App {
@@ -58,24 +58,22 @@ fn main() -> Result<()> {
         Ok(s) => (Some(s), None),
         Err(e) => (None, Some(e)),
     };
-    let install_hint = || (!install_app::app_installed()).then(|| INSTALL_HINT.to_string());
+    let power_hint = smc_error.as_ref().and_then(Error::power_hint);
+    let install_hint = (!install_app::app_installed()).then(|| INSTALL_HINT.to_string());
     let mut app = App {
         history: VecDeque::new(),
         last: Err("loading".into()),
         sys,
         smc,
         ports: silhouette::layout(&silhouette::model()),
-        hint: smc_error
-            .as_ref()
-            .and_then(Error::power_hint)
-            .or_else(install_hint),
+        hints: power_hint.into_iter().chain(install_hint).collect(),
     };
     app.tick();
     let mut terminal = ratatui::init();
     let res = run(&mut terminal, &mut app);
     ratatui::restore();
     // The dashboard hides stderr while it runs.
-    let debug = std::env::var_os("WATTOP_DEBUG").is_some();
+    let debug = std::env::var_os("WATTOP_DEBUG").is_some_and(|v| v == "1");
     if let Some(text) = smc_error.and_then(|e| e.power_notice(debug)) {
         eprintln!("{text}");
     }
@@ -151,7 +149,7 @@ fn draw(f: &mut Frame, app: &App, frame: u64) {
         }
         Err(e) => f.render_widget(Paragraph::new(e.as_str()).red().block(panel("wattop")), top),
     }
-    draw_chart(f, chart, &app.history, app.hint.as_deref());
+    draw_chart(f, chart, &app.history, &app.hints);
     if procs_h > 0 {
         draw_procs(f, procs, &app.sys);
     }
@@ -309,7 +307,7 @@ fn draw_status(
     );
 }
 
-fn draw_chart(f: &mut Frame, area: Rect, h: &VecDeque<Sample>, hint: Option<&str>) {
+fn draw_chart(f: &mut Frame, area: Rect, h: &VecDeque<Sample>, hints: &[String]) {
     // Right-align: the newest sample sits at the right edge.
     let x0 = HISTORY.saturating_sub(h.len());
     let series = |pick: fn(&Sample) -> f64| -> Vec<(f64, f64)> {
@@ -382,12 +380,13 @@ fn draw_chart(f: &mut Frame, area: Rect, h: &VecDeque<Sample>, hint: Option<&str
             " q to quit ",
             Style::new().fg(Color::DarkGray),
         ));
-    let block = if let Some(hint) = hint {
-        block.title_bottom(
-            Line::from(Span::styled(hint, Style::new().fg(Color::DarkGray))).right_aligned(),
-        )
-    } else {
+    let block = if hints.is_empty() {
         block
+    } else {
+        let text = format!(" {} ", hints.join(" · "));
+        block.title_bottom(
+            Line::from(Span::styled(text, Style::new().fg(Color::DarkGray))).right_aligned(),
+        )
     };
     f.render_widget(
         Chart::new(datasets)
@@ -455,21 +454,25 @@ fn draw_procs(f: &mut Frame, area: Rect, sys: &System) {
 
 #[cfg(test)]
 mod tests {
-    use super::{draw_chart, heights};
+    use super::{INSTALL_HINT, draw_chart, heights};
     use ratatui::{Terminal, backend::TestBackend};
     use std::collections::VecDeque;
     use wattop::error::Error;
 
     #[test]
-    fn failed_smc_shows_in_the_chart_footer() {
-        let hint = Error::SmcMatch.power_hint().unwrap();
+    fn both_hints_fit_in_the_chart_footer() {
+        let hints = [
+            Error::SmcMatch.power_hint().unwrap(),
+            INSTALL_HINT.to_string(),
+        ];
         let mut terminal = Terminal::new(TestBackend::new(80, 8)).unwrap();
         terminal
-            .draw(|f| draw_chart(f, f.area(), &VecDeque::new(), Some(&hint)))
+            .draw(|f| draw_chart(f, f.area(), &VecDeque::new(), &hints))
             .unwrap();
         let cells = &terminal.backend().buffer().content;
         let text: String = cells.iter().map(|c| c.symbol()).collect();
-        assert!(text.contains(&hint) && text.contains(" q to quit "));
+        assert!(hints.iter().all(|h| text.contains(h)));
+        assert!(text.contains(" q to quit "));
     }
 
     #[test]

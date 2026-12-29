@@ -113,23 +113,28 @@ impl Smc {
     /// Reads a 4-char key whose type is "flt " (f32, little-endian).
     pub fn read_f32(&self, key: &str) -> Result<f32, Error> {
         let code = key_code(key)?;
-        let info = self.call(KeyData {
-            key: code,
-            data8: CMD_READ_KEY_INFO,
-            ..Default::default()
-        })?;
-        let size = info.key_info.data_size;
-        let out = self.call(KeyData {
-            key: code,
-            key_info: KeyInfo {
-                data_size: size,
+        let named = |e: Error| e.for_key(key);
+        let info = self
+            .call(KeyData {
+                key: code,
+                data8: CMD_READ_KEY_INFO,
                 ..Default::default()
-            },
-            data8: CMD_READ_KEY,
-            ..Default::default()
-        })?;
+            })
+            .map_err(named)?;
+        let size = info.key_info.data_size;
+        let out = self
+            .call(KeyData {
+                key: code,
+                key_info: KeyInfo {
+                    data_size: size,
+                    ..Default::default()
+                },
+                data8: CMD_READ_KEY,
+                ..Default::default()
+            })
+            .map_err(named)?;
         let n = (size as usize).min(out.bytes.len());
-        decode_f32(info.key_info.data_type, &out.bytes[..n]).map_err(|e| e.for_key(key))
+        decode_f32(info.key_info.data_type, &out.bytes[..n]).map_err(named)
     }
 
     fn call(&self, input: KeyData) -> Result<KeyData, Error> {
