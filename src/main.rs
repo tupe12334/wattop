@@ -6,7 +6,7 @@ use dashboard::{battery, flow, silhouette};
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode};
 use ratatui::{
-    Frame,
+    DefaultTerminal, Frame,
     layout::{Constraint, Layout, Rect},
     style::{Color, Style, Stylize},
     symbols::Marker,
@@ -16,7 +16,7 @@ use ratatui::{
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 use sysinfo::{ProcessesToUpdate, System};
-use wattop::{smc, telemetry::Sample};
+use wattop::{error::Error, smc, telemetry::Sample};
 
 const HISTORY: usize = 300; // 5 minutes at 1 Hz
 const TICK: Duration = Duration::from_secs(1); // data refresh
@@ -32,6 +32,8 @@ struct App {
     ports: Option<&'static [silhouette::PortPos]>,
     /// Show the install hint in the chart footer when the menu-bar app is missing.
     app_hint: bool,
+    /// Shown above the chart when the SMC cannot be opened.
+    power_hint: Option<String>,
 }
 
 impl App {
@@ -52,36 +54,50 @@ fn main() -> Result<()> {
     if !args.is_empty() {
         std::process::exit(install_app::dispatch(&args));
     }
+    let sys = System::new()?;
+    let (smc, smc_error) = match smc::Smc::open() {
+        Ok(s) => (Some(s), None),
+        Err(e) => (None, Some(e)),
+    };
     let mut app = App {
         history: VecDeque::new(),
         last: Err("loading".into()),
-        sys: System::new()?,
-        smc: smc::Smc::open().ok(),
+        sys,
+        smc,
         ports: silhouette::layout(&silhouette::model()),
         app_hint: !install_app::app_installed(),
+        power_hint: smc_error.as_ref().map(Error::power_hint),
     };
     app.tick();
     let mut terminal = ratatui::init();
+    let res = run(&mut terminal, &mut app);
+    ratatui::restore();
+    // The dashboard hides stderr while it runs.
+    let debug = std::env::var_os("WATTOP_DEBUG").is_some();
+    if let Some(e) = smc_error {
+        eprintln!("{}", e.power_notice(debug));
+    }
+    res
+}
+
+/// Refreshes and redraws until the user quits.
+fn run(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     let mut next = Instant::now() + TICK;
     let mut frame: u64 = 0;
-    let res = loop {
+    loop {
         if Instant::now() >= next {
             app.tick();
             next = Instant::now() + TICK;
         }
-        if let Err(e) = terminal.draw(|f| draw(f, &app, frame)) {
-            break Err(e.into());
-        }
+        terminal.draw(|f| draw(f, app, frame))?;
         frame = frame.wrapping_add(1);
         if event::poll(FRAME)?
             && let Event::Key(k) = event::read()?
             && matches!(k.code, KeyCode::Char('q') | KeyCode::Esc)
         {
-            break Ok(());
+            return Ok(());
         }
-    };
-    ratatui::restore();
-    res
+    }
 }
 
 fn panel(title: &str) -> Block<'_> {
@@ -133,6 +149,7 @@ fn draw(f: &mut Frame, app: &App, frame: u64) {
         }
         Err(e) => f.render_widget(Paragraph::new(e.as_str()).red().block(panel("wattop")), top),
     }
+    let chart = draw_power_hint(f, chart, app.power_hint.as_deref());
     draw_chart(f, chart, &app.history, app.app_hint);
     if procs_h > 0 {
         draw_procs(f, procs, &app.sys);
@@ -291,6 +308,14 @@ fn draw_status(
     );
 }
 
+/// Draws the hint, if any, in the first row and returns the rows that are left.
+fn draw_power_hint(f: &mut Frame, area: Rect, hint: Option<&str>) -> Rect {
+    let Some(hint) = hint else { return area };
+    let [row, rest] = Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
+    f.render_widget(Line::from(hint).yellow().centered(), row);
+    rest
+}
+
 fn draw_chart(f: &mut Frame, area: Rect, h: &VecDeque<Sample>, app_hint: bool) {
     // Right-align: the newest sample sits at the right edge.
     let x0 = HISTORY.saturating_sub(h.len());
@@ -441,7 +466,26 @@ fn draw_procs(f: &mut Frame, area: Rect, sys: &System) {
 
 #[cfg(test)]
 mod tests {
-    use super::heights;
+    use super::{draw_chart, draw_power_hint, heights};
+    use ratatui::{Terminal, backend::TestBackend};
+    use std::collections::VecDeque;
+    use wattop::error::Error;
+
+    #[test]
+    fn power_hint_and_chart_footer_fit_in_80_columns() {
+        let hint = Error::SmcNotFound.power_hint();
+        let mut terminal = Terminal::new(TestBackend::new(80, 8)).unwrap();
+        terminal
+            .draw(|f| {
+                let chart = draw_power_hint(f, f.area(), Some(&hint));
+                draw_chart(f, chart, &VecDeque::new(), true);
+            })
+            .unwrap();
+        let cells = &terminal.backend().buffer().content;
+        let text: String = cells.iter().map(|c| c.symbol()).collect();
+        let parts = [hint.as_str(), "run: wattop install-app ", " q to quit "];
+        assert!(parts.iter().all(|p| text.contains(p)), "{text}");
+    }
 
     #[test]
     fn flow_takes_bus_rows_when_room_else_two_lines() {

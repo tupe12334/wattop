@@ -280,6 +280,22 @@ Update each path as follows.
 
 The menu-bar app shows `cannot read the power` under **No Power Data**. wattop needs a laptop battery. A desktop Mac has no battery entry, and the log then says `no AppleSmartBattery entry (desktop Mac?)`. Read the cause in the log file: `~/Library/Application Support/io.github.tupe12334.wattop/wattop.log`. The terminal dashboard shows the same error in its top panel.
 
+### "no live power"
+
+wattop cannot use the power sensor of the Mac, so it shows only the battery data. The message has a code:
+
+| Code | Meaning | Next step |
+| --- | --- | --- |
+| `SMC_OPEN` | macOS refused access to the sensor. | Press `q` and run wattop again. |
+| `SMC_NOT_FOUND` | This Mac has no such sensor, for example a virtual machine. | None. wattop cannot show live power here. |
+| `SMC_MATCH` | macOS did not answer the search for the sensor. | Press `q` and run wattop again. |
+
+If the message stays, run the command below and press `q`. wattop then prints the cause.
+
+```sh
+WATTOP_DEBUG=1 wattop
+```
+
 ### Intel Mac: "the menu-bar app is built for Apple Silicon (aarch64) only"
 
 The app builds are Apple Silicon only. `wattop install-app` stops on an Intel Mac. The release files are named `aarch64`. Use an Apple Silicon Mac for the app.

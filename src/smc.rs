@@ -1,6 +1,6 @@
 //! Reads live power sensors from the SMC (AppleSMC IOKit service). No root needed.
 
-use anyhow::{Result, anyhow, bail};
+use crate::error::Error;
 use std::ffi::c_void;
 
 type KernReturn = i32;
@@ -87,52 +87,57 @@ pub struct Smc {
 }
 
 impl Smc {
-    pub fn open() -> Result<Smc> {
+    pub fn open() -> Result<Smc, Error> {
         // SAFETY: plain IOKit calls. `matching` is consumed by the Get call,
         // the service handle is released before returning, and `conn` is a
         // valid out-pointer.
         unsafe {
             let matching = IOServiceMatching(c"AppleSMC".as_ptr());
             if matching.is_null() {
-                bail!("IOServiceMatching(AppleSMC) failed");
+                return Err(Error::SmcMatch);
             }
             let service = IOServiceGetMatchingService(0, matching);
             if service == 0 {
-                bail!("AppleSMC service not found");
+                return Err(Error::SmcNotFound);
             }
             let mut conn = 0;
             let kr = IOServiceOpen(service, mach_task_self_, 0, &mut conn);
             IOObjectRelease(service);
             if kr != 0 {
-                bail!("IOServiceOpen(AppleSMC) failed: {kr:#x}");
+                return Err(Error::SmcOpen(kr));
             }
             Ok(Smc { conn })
         }
     }
 
     /// Reads a 4-char key whose type is "flt " (f32, little-endian).
-    pub fn read_f32(&self, key: &str) -> Result<f32> {
+    pub fn read_f32(&self, key: &str) -> Result<f32, Error> {
         let code = key_code(key)?;
-        let info = self.call(KeyData {
-            key: code,
-            data8: CMD_READ_KEY_INFO,
-            ..Default::default()
-        })?;
-        let size = info.key_info.data_size;
-        let out = self.call(KeyData {
-            key: code,
-            key_info: KeyInfo {
-                data_size: size,
+        let named = |e: Error| e.for_key(key);
+        let info = self
+            .call(KeyData {
+                key: code,
+                data8: CMD_READ_KEY_INFO,
                 ..Default::default()
-            },
-            data8: CMD_READ_KEY,
-            ..Default::default()
-        })?;
+            })
+            .map_err(named)?;
+        let size = info.key_info.data_size;
+        let out = self
+            .call(KeyData {
+                key: code,
+                key_info: KeyInfo {
+                    data_size: size,
+                    ..Default::default()
+                },
+                data8: CMD_READ_KEY,
+                ..Default::default()
+            })
+            .map_err(named)?;
         let n = (size as usize).min(out.bytes.len());
-        decode_f32(info.key_info.data_type, &out.bytes[..n]).map_err(|e| anyhow!("{key}: {e}"))
+        decode_f32(info.key_info.data_type, &out.bytes[..n]).map_err(named)
     }
 
-    fn call(&self, input: KeyData) -> Result<KeyData> {
+    fn call(&self, input: KeyData) -> Result<KeyData, Error> {
         let mut out = KeyData::default();
         let mut out_size = std::mem::size_of::<KeyData>();
         // SAFETY: input/output are repr(C) structs of exactly `size_of::<KeyData>()`
@@ -148,10 +153,10 @@ impl Smc {
             )
         };
         if kr != 0 {
-            bail!("SMC call failed: {kr:#x}");
+            return Err(Error::SmcCall(kr));
         }
         if out.result != 0 {
-            bail!("SMC result code {}", out.result);
+            return Err(Error::SmcResult(out.result));
         }
         Ok(out)
     }
@@ -167,21 +172,20 @@ impl Drop for Smc {
 }
 
 /// Packs a 4-char ASCII key into the big-endian u32 the SMC expects.
-fn key_code(key: &str) -> Result<u32> {
+fn key_code(key: &str) -> Result<u32, Error> {
     let b: [u8; 4] = key
         .as_bytes()
         .try_into()
-        .map_err(|_| anyhow!("SMC key must be 4 bytes: {key}"))?;
+        .map_err(|_| Error::SmcKey(key.to_string()))?;
     Ok(u32::from_be_bytes(b))
 }
 
 /// Decodes an SMC "flt " value. Any other type is an error.
-fn decode_f32(data_type: u32, bytes: &[u8]) -> Result<f32> {
+fn decode_f32(data_type: u32, bytes: &[u8]) -> Result<f32, Error> {
     if data_type != u32::from_be_bytes(*b"flt ") {
-        bail!("unsupported SMC type {:?}", data_type.to_be_bytes());
+        return Err(Error::SmcType(data_type));
     }
-    let b = <[u8; 4]>::try_from(bytes)
-        .map_err(|_| anyhow!("flt needs 4 bytes, got {}", bytes.len()))?;
+    let b = <[u8; 4]>::try_from(bytes).map_err(|_| Error::SmcLength(bytes.len()))?;
     Ok(f32::from_le_bytes(b))
 }
 
@@ -196,5 +200,14 @@ mod tests {
         assert_eq!(got.to_bits(), 58.5f32.to_bits());
         assert!(decode_f32(u32::from_be_bytes(*b"ui32"), &[0; 4]).is_err());
         assert!(decode_f32(t, &[0; 3]).is_err());
+    }
+
+    #[test]
+    fn bad_key_and_type_are_typed() {
+        assert!(matches!(key_code("TOOLONG"), Err(Error::SmcKey(k)) if k == "TOOLONG"));
+        let ui32 = u32::from_be_bytes(*b"ui32");
+        assert!(matches!(decode_f32(ui32, &[0; 4]), Err(Error::SmcType(t)) if t == ui32));
+        let flt = u32::from_be_bytes(*b"flt ");
+        assert!(matches!(decode_f32(flt, &[0; 3]), Err(Error::SmcLength(3))));
     }
 }
