@@ -1,5 +1,5 @@
 //! Leveled log lines on stderr, one per failure:
-//! `level=error app=wattop msg="cannot save the view" cause="denied" path="/x/preset.json"`.
+//! `level=error app=wattop code=SAVE_PRESET msg="cannot save the view" cause="denied" path="/x/preset.json"`.
 //! Values are quoted and escaped with `{:?}`. Each line also goes to the log file, if one is set.
 //! A Finder or login launch has no terminal, so the file is the only place to read the cause.
 
@@ -64,7 +64,11 @@ fn line(level: &str, e: &AppError) -> String {
         .iter()
         .map(|(key, value)| format!(" {key}={value:?}"))
         .collect();
-    format!("level={level} app=wattop msg={:?}{fields}", e.to_string())
+    format!(
+        "level={level} app=wattop code={} msg={:?}{fields}",
+        e.code(),
+        e.to_string()
+    )
 }
 
 #[cfg(test)]
@@ -79,7 +83,7 @@ mod tests {
         };
         assert_eq!(
             line("error", &e),
-            r#"level=error app=wattop msg="cannot save the view" cause="denied \"x\"\nnext" path="/Users/me/Application Support/preset.json""#
+            r#"level=error app=wattop code=SAVE_PRESET msg="cannot save the view" cause="denied \"x\"\nnext" path="/Users/me/Application Support/preset.json""#
         );
     }
 
@@ -87,7 +91,7 @@ mod tests {
     fn line_without_fields_ends_at_the_message() {
         assert_eq!(
             line("warn", &AppError::NoHome),
-            r#"level=warn app=wattop msg="HOME is not set""#
+            r#"level=warn app=wattop code=NO_HOME msg="HOME is not set""#
         );
     }
 

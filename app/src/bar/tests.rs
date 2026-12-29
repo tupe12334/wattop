@@ -18,7 +18,11 @@ fn charging() -> Sample {
 }
 
 fn view(s: Sample) -> View {
-    View::new(Some(&Ok(s)), Preset::default(), false, "")
+    view_after(0, s)
+}
+
+fn view_after(drain: u32, s: Sample) -> View {
+    View::new(Some(&Ok(s)), drain, Preset::default(), false, "", "")
 }
 
 #[test]
@@ -67,7 +71,7 @@ fn unplugged_counts_down_to_empty() {
 
 #[test]
 fn full_battery_shows_full_and_no_flow() {
-    for battery_w in [-1.5, -0.3, 0.0, 0.3, 1.5] {
+    for battery_w in [-20.0, -0.3, 0.0, 0.3, 1.5] {
         let v = view(Sample {
             percent: 100,
             fully_charged: false,
@@ -79,6 +83,36 @@ fn full_battery_shows_full_and_no_flow() {
         assert_eq!((v.time.as_str(), v.net.as_str()), ("Full", "0 W"));
         assert_eq!(v.columns[2], ["Battery Flow".to_string(), "0.0 W".into()]);
     }
+}
+
+#[test]
+fn full_battery_shows_weak_only_after_a_steady_drain() {
+    for (percent, fully_charged) in [(100, false), (99, true)] {
+        let full = |battery_w| Sample {
+            percent,
+            fully_charged,
+            battery_w,
+            minutes_left: None,
+            ..charging()
+        };
+        let mut run = 0;
+        for _ in 1..STEADY_DRAIN {
+            run = full_drain(run, &full(-1.5));
+        }
+        assert_eq!(view_after(run, full(-1.5)).state, State::Full);
+        assert_eq!(full_drain(run, &full(0.4)), 0);
+        run = full_drain(run, &full(-1.5));
+        assert_eq!(view_after(run, full(-1.5)).state, State::Weak);
+    }
+}
+
+#[test]
+fn a_panic_in_a_menu_action_is_caught() {
+    assert!(catch_panic("login", || ()).is_none());
+    let err = catch_panic("login", || panic!("boom")).unwrap();
+    assert!(
+        matches!(err, AppError::MenuPanic { action, cause } if action == "login" && cause == "boom")
+    );
 }
 
 #[test]
@@ -131,7 +165,7 @@ fn failed_sample_shows_dashes_and_the_short_message() {
         cause: "no battery".into(),
     }
     .to_string());
-    let v = View::new(Some(&failed), Preset::default(), false, "");
+    let v = View::new(Some(&failed), 0, Preset::default(), false, "", "");
     assert_eq!(v.state, State::Unknown);
     assert_eq!(v.percent, None);
     assert_eq!((v.time.as_str(), v.net.as_str()), (NONE, NONE));
@@ -141,7 +175,7 @@ fn failed_sample_shows_dashes_and_the_short_message() {
 
 #[test]
 fn no_sample_yet_is_loading_and_not_an_error() {
-    let v = View::new(None, Preset::default(), false, "");
+    let v = View::new(None, 0, Preset::default(), false, "", "");
     assert_eq!(v.state, State::Loading);
     assert_eq!((v.time.as_str(), v.net.as_str()), (NONE, NONE));
     assert_eq!(
@@ -173,4 +207,12 @@ fn zero_watts_have_no_sign() {
     assert_eq!(signed(-0.3, 0), "0 W");
     assert_eq!(signed(0.04, 1), "0.0 W");
     assert_eq!(signed(-0.3, 1), "−0.3 W");
+}
+
+#[test]
+fn panic_text_reads_only_text_payloads() {
+    assert_eq!(panic_text(&"boom"), "boom");
+    assert_eq!(panic_text(&String::from("boom")), "boom");
+    assert_eq!(panic_text(&42_u32), "unknown panic");
+    assert_eq!(panic_text(&String::new()), "unknown panic");
 }
