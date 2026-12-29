@@ -2,7 +2,7 @@
 
 # Based on the linecheck --default preset (warn 200 / error 400).
 # The Rust error threshold starts at 500 because three files are already
-# above 400 lines (src/main.rs, src/flow.rs, app/src/main.rs). Lower it to
+# above 400 lines (src/main.rs, src/dashboard/flow.rs, app/src/main.rs). Lower it to
 # 400 once those files are split.
 rules:
   - pattern: "**/*.rs"

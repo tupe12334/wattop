@@ -13,7 +13,7 @@ Install steps are in [Install](install.md).
 | Ports | `ioreg -r -k PortDescription -d1 -a` | Active power ports, such as `USB-C port 2` | [src/telemetry.rs](../src/telemetry.rs) |
 | Port out | `ioreg -rn AppleSmartBattery -a`, key `PowerOutDetails` | Ports that power a device, such as a phone, with watts (V × I) | [src/telemetry.rs](../src/telemetry.rs) |
 | Low Power Mode | `pmset -g` | On or off, from the `lowpowermode` line | [src/telemetry.rs](../src/telemetry.rs) |
-| Model | `sysctl -n hw.model` | Model id, used to pick a port layout | [src/silhouette.rs](../src/silhouette.rs) |
+| Model | `sysctl -n hw.model` | Model id, used to pick a port layout | [src/dashboard/silhouette.rs](../src/dashboard/silhouette.rs) |
 
 The `Sample` struct holds the parsed values. See [src/telemetry.rs](../src/telemetry.rs).
 
@@ -59,7 +59,7 @@ If the SMC pair fails, the IORegistry `PowerTelemetryData` values stay. That dat
 
 ## Energy flow model
 
-The energy panel shows a bus. The charger feeds the bus. The bus feeds the system. The battery either feeds the bus or receives from it. See `flows()` in [src/flow.rs](../src/flow.rs).
+The energy panel shows a bus. The charger feeds the bus. The bus feeds the system. The battery either feeds the bus or receives from it. See `flows()` in [src/dashboard/flow.rs](../src/dashboard/flow.rs).
 
 - The bus to SYSTEM is always live.
 - The charger line is live when the Mac is plugged in.
@@ -84,7 +84,7 @@ flowchart LR
 ## Limits
 
 - Apple laptops only. A desktop Mac has no `AppleSmartBattery` entry, so the parser returns an error.
-- The port outline is drawn only for layouts in the table in [src/silhouette.rs](../src/silhouette.rs). Today that is `Mac16,1` only. Other models get a plain list of port names.
+- The port outline is drawn only for layouts in the table in [src/dashboard/silhouette.rs](../src/dashboard/silhouette.rs). Today that is `Mac16,1` only. Other models get a plain list of port names.
 - Port names come only from `USB-C` and `MagSafe` ports. Other ports are ignored. See `pretty_port` in [src/telemetry.rs](../src/telemetry.rs).
 - A device that draws 0 W is not shown as port out.
 - The menu-bar app builds for Apple Silicon only. Release files are named `aarch64`. See [.github/workflows/release.yml](../.github/workflows/release.yml).

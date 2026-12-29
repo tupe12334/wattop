@@ -107,9 +107,9 @@ The outline draws only verified layouts. Do not guess a layout.
    ioreg -r -k PortDescription
    ```
 
-3. Find the physical position of each power port. Plug a charger into each port and check which port name becomes active. Note the side and the slot. The `PortPos` comment in [src/silhouette.rs](src/silhouette.rs) defines slot numbers.
+3. Find the physical position of each power port. Plug a charger into each port and check which port name becomes active. Note the side and the slot. The `PortPos` comment in [src/dashboard/silhouette.rs](src/dashboard/silhouette.rs) defines slot numbers.
 
-4. Add a table next to `MAC16_1` in [src/silhouette.rs](src/silhouette.rs). Use only `MagSafe` or `USB-C port N` names. Those are the only names [src/telemetry.rs](src/telemetry.rs) produces. Leave out other ports.
+4. Add a table next to `MAC16_1` in [src/dashboard/silhouette.rs](src/dashboard/silhouette.rs). Use only `MagSafe` or `USB-C port N` names. Those are the only names [src/telemetry.rs](src/telemetry.rs) produces. Leave out other ports.
 
 5. Add a match arm in `layout()` for the model id.
 
