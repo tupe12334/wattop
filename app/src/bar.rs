@@ -298,15 +298,24 @@ extern "C" fn clicked(id: *const c_char) {
         // A panic must not unwind into Swift, which would abort the app.
         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(app, &id)))
         {
-            let why = p
-                .downcast_ref::<&str>()
-                .map(|s| s.to_string())
-                .or_else(|| p.downcast_ref::<String>().cloned())
-                .unwrap_or_default();
-            eprintln!("wattop: menu action {id} panicked: {why}");
-            on_panic(app, format!("menu action {id} failed: {why}"));
+            let err = AppError::MenuPanic {
+                action: id.to_string(),
+                cause: panic_text(&*p),
+            };
+            log::error(&err);
+            on_panic(app, err.to_string());
         }
     }
+}
+
+/// The text of a panic payload. A payload that is not text, or is empty, gives `unknown panic`.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown panic".to_string())
 }
 
 /// Adds the item to the menu bar. Call once, on the main thread.

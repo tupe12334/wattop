@@ -194,6 +194,8 @@ fn restart_app() {
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
+    // A new action clears the last failure. A failing action sets it again.
+    update(app, |s| s.save_error.clear());
     if let Some(preset) = id.strip_prefix("preset:").and_then(Preset::from_id) {
         save_preset(app, preset);
         update(app, |s| s.preset = preset);

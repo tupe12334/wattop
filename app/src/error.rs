@@ -26,11 +26,15 @@ pub enum AppError {
     NoHome,
     CliLink { path: PathBuf, cause: String },
     CliUnlink { path: PathBuf, cause: String },
+    MenuPanic { action: String, cause: String },
 }
+
+/// Added to the messages the menu shows for a failed login change or a failed click.
+const NEXT_STEP: &str = "; try again, or read wattop.log";
 
 impl fmt::Display for AppError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+        let text = match self {
             Self::ConfigDir { .. } => "cannot find the settings folder",
             Self::ReadPreset { .. } => "cannot read the saved view",
             Self::ParsePreset { .. } => "the saved view is not valid",
@@ -52,13 +56,22 @@ impl fmt::Display for AppError {
             Self::NoHome => "HOME is not set",
             Self::CliLink { .. } => "cannot link the command-line tool",
             Self::CliUnlink { .. } => "cannot remove the old command-line link",
-        })
+            Self::MenuPanic { .. } => "the menu action failed",
+        };
+        match self {
+            Self::LoginSet { .. } | Self::MenuPanic { .. } => write!(f, "{text}{NEXT_STEP}"),
+            _ => f.write_str(text),
+        }
     }
 }
 
 impl AppError {
-    /// The context for the log, in order: `cause`, then `path`. Only the fields the variant has.
+    /// The context for the log, in order: `cause`, then `path`, then `action`. Only the fields the variant has.
     pub fn fields(&self) -> Vec<(&'static str, String)> {
+        let action = match self {
+            Self::MenuPanic { action, .. } => Some(action),
+            _ => None,
+        };
         let (path, cause) = match self {
             Self::ReadPreset { path, cause }
             | Self::ParsePreset { path, cause }
@@ -76,7 +89,8 @@ impl AppError {
             | Self::Sample { cause }
             | Self::Restart { cause }
             | Self::BarJson { cause }
-            | Self::BarText { cause } => (None, Some(cause)),
+            | Self::BarText { cause }
+            | Self::MenuPanic { cause, .. } => (None, Some(cause)),
             Self::CliNotBundled | Self::NoHome | Self::SamplerStall => (None, None),
         };
         let mut fields = Vec::new();
@@ -85,6 +99,9 @@ impl AppError {
         }
         if let Some(path) = path {
             fields.push(("path", path.display().to_string()));
+        }
+        if let Some(action) = action {
+            fields.push(("action", action.clone()));
         }
         fields
     }
@@ -150,14 +167,14 @@ mod tests {
                     enable: true,
                     cause: "x".into(),
                 },
-                "cannot turn launch at login on",
+                "cannot turn launch at login on; try again, or read wattop.log",
             ),
             (
                 AppError::LoginSet {
                     enable: false,
                     cause: "x".into(),
                 },
-                "cannot turn launch at login off",
+                "cannot turn launch at login off; try again, or read wattop.log",
             ),
             (
                 AppError::SmcOpen { cause: "x".into() },
@@ -202,6 +219,13 @@ mod tests {
                 },
                 "cannot remove the old command-line link",
             ),
+            (
+                AppError::MenuPanic {
+                    action: "preset:x".into(),
+                    cause: "x".into(),
+                },
+                "the menu action failed; try again, or read wattop.log",
+            ),
         ];
         for (error, text) in cases {
             assert_eq!(error.to_string(), text);
@@ -219,6 +243,17 @@ mod tests {
             [
                 ("cause", "denied".to_string()),
                 ("path", "/a b/preset.json".to_string()),
+            ]
+        );
+        assert_eq!(
+            AppError::MenuPanic {
+                action: "preset:x".into(),
+                cause: "boom".into(),
+            }
+            .fields(),
+            [
+                ("cause", "boom".to_string()),
+                ("action", "preset:x".to_string()),
             ]
         );
         assert!(AppError::NoHome.fields().is_empty());

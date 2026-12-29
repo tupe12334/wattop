@@ -186,3 +186,11 @@ fn zero_watts_have_no_sign() {
     assert_eq!(signed(0.04, 1), "0.0 W");
     assert_eq!(signed(-0.3, 1), "−0.3 W");
 }
+
+#[test]
+fn panic_text_reads_only_text_payloads() {
+    assert_eq!(panic_text(&"boom"), "boom");
+    assert_eq!(panic_text(&String::from("boom")), "boom");
+    assert_eq!(panic_text(&42_u32), "unknown panic");
+    assert_eq!(panic_text(&String::new()), "unknown panic");
+}
