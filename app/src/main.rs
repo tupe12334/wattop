@@ -107,36 +107,43 @@ fn save_preset(app: &AppHandle, preset: Preset) {
     }
 }
 
-/// Whether launch at login is on. A failed check counts as off, and logs once until it works.
-fn login_on(app: &AppHandle) -> bool {
+/// Whether launch at login is on. A failed check logs once until it works.
+fn login_on(app: &AppHandle) -> Result<bool, AppError> {
     let mut seen = LOGIN_CHECK.lock().unwrap_or_else(|e| e.into_inner());
     match app.autolaunch().is_enabled() {
         Ok(on) => {
             *seen = None;
-            on
+            Ok(on)
         }
         Err(e) => {
-            log::error_once(
-                &mut seen,
-                &AppError::LoginRead {
-                    cause: e.to_string(),
-                },
-            );
-            false
+            let err = AppError::LoginRead {
+                cause: e.to_string(),
+            };
+            log::error_once(&mut seen, &err);
+            Err(err)
         }
     }
 }
 
 /// Changes the shared state, then shows it.
 fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
-    let login = login_on(app);
+    // The menu shows a failed check until a check works, with the item off.
+    let (login, login_error) = match login_on(app) {
+        Ok(on) => (on, String::new()),
+        Err(e) => (false, e.to_string()),
+    };
     let state = app.state::<Mutex<Shared>>();
     let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
     change(&mut g);
     // Send it under the lock, so that two threads cannot show their readings out of order.
     // This cannot deadlock only because `wattop_bar_update` hands the drawing to the main thread
     // and returns. If it ever calls back into `on_menu` before it returns, unlock first.
-    let shown = format!("{} {}", g.save_error, g.note).trim().to_owned();
+    let shown = [&login_error, &g.save_error, &g.note]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" ");
     bar::show(&View::new(g.last.as_ref(), g.preset, login, &shown));
 }
 
@@ -204,7 +211,7 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "login" => {
             let al = app.autolaunch();
-            let enable = !login_on(app);
+            let enable = !matches!(login_on(app), Ok(true));
             let result = if enable { al.enable() } else { al.disable() };
             let failure = result.err().map(|e| AppError::LoginSet {
                 enable,
@@ -240,20 +247,11 @@ fn setup(app: &mut tauri::App) {
     if let Ok(dir) = handle.path().app_config_dir() {
         log::set_file(dir.join(LOG_FILE));
     }
-    let login = handle.autolaunch().is_enabled();
     app.manage(Mutex::new(Shared {
         preset: load_preset(&handle),
         last: None,
         note: String::new(),
-        save_error: login
-            .err()
-            .map(|e| {
-                AppError::LoginRead {
-                    cause: e.to_string(),
-                }
-                .to_string()
-            })
-            .unwrap_or_default(),
+        save_error: String::new(),
     }));
     bar::start(handle.clone(), on_menu, show_menu_panic);
     update(&handle, |_| ());
