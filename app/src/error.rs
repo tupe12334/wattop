@@ -75,9 +75,9 @@ impl fmt::Display for AppError {
             Self::Restart { .. } => "cannot restart the app, keeping the old process",
             Self::SamplerStall => "the sampler loop stalled, restarting the app",
             Self::BarJson { .. } => "cannot encode the menu bar view",
-            Self::BarText { .. } => "cannot pass the menu bar view to Swift",
-            Self::CliNotBundled => "the command-line tool is not bundled in this build",
-            Self::NoHome => "HOME is not set",
+            Self::BarText { .. } => "cannot show the menu bar view",
+            Self::CliNotBundled => "the command-line tool is missing from the app",
+            Self::NoHome => "your home folder is not set",
             Self::CliLink { .. } => "cannot link the command-line tool",
             Self::CliUnlink { .. } => "cannot remove the old command-line link",
             Self::MenuPanic { action, .. } => {
@@ -248,13 +248,13 @@ mod tests {
             ),
             (
                 AppError::BarText { cause: "x".into() },
-                "cannot pass the menu bar view to Swift",
+                "cannot show the menu bar view",
             ),
             (
                 AppError::CliNotBundled,
-                "the command-line tool is not bundled in this build",
+                "the command-line tool is missing from the app",
             ),
-            (AppError::NoHome, "HOME is not set"),
+            (AppError::NoHome, "your home folder is not set"),
             (
                 AppError::CliLink {
                     path: "p".into(),

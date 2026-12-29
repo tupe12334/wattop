@@ -35,10 +35,13 @@ pub fn install() -> String {
     }
 }
 
-/// Logs the failure, and returns its short message for the menu.
+/// Logs the failure, and returns its message for the menu. A link failure adds the OS reason.
 fn report(e: AppError) -> String {
     log::error(&e);
-    e.to_string()
+    match &e {
+        AppError::CliLink { cause, .. } => format!("{e}: {cause}"),
+        _ => e.to_string(),
+    }
 }
 
 fn link(src: &Path, bin: &Path, dest: &Path) -> Result<(), AppError> {
