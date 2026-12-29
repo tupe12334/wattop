@@ -41,7 +41,8 @@ impl Error {
             Error::SmcKey(_) => "SMC_KEY",
             Error::SmcType(_) => "SMC_TYPE",
             Error::SmcLength(_) => "SMC_LENGTH",
-            Error::SmcRead { .. } => "SMC_READ",
+            // The cause says more than "a read failed". The text names the key.
+            Error::SmcRead { cause, .. } => cause.code(),
         }
     }
 
@@ -58,23 +59,23 @@ impl Error {
         if matches!(self, Error::SmcNotFound) {
             return None;
         }
-        Some(format!("live power off [{}]", self.code()))
+        Some(format!("no live power [{}]", self.code()))
     }
 
-    /// The exit message for a failed SMC open. A missing SMC gives none, as in `power_hint`.
+    /// The exit message for a failed SMC open. A missing SMC gives one only in debug.
     pub fn power_notice(&self, debug: bool) -> Option<String> {
-        if matches!(self, Error::SmcNotFound) {
+        if !debug && matches!(self, Error::SmcNotFound) {
             return None;
         }
         let next = if debug {
             format!("Cause: {self}")
         } else {
-            "Run wattop again. If live power stays off, run `WATTOP_DEBUG=1 wattop` to see the cause."
+            "Run wattop again. If there is still no live power, run `WATTOP_DEBUG=1 wattop` to see the cause."
                 .to_string()
         };
         Some(format!(
-            "note: live power was off [{}]: wattop could not open the power sensor. \
-             The watts came from the battery data, which updates less often. \
+            "note: no live power [{}]: wattop could not open the power sensor. \
+             wattop then has only the battery data, if this Mac has a battery. It updates less often. \
              No electrons were harmed. {next}",
             self.code()
         ))
@@ -130,12 +131,15 @@ mod tests {
 
     #[test]
     fn power_texts_show_the_code_and_hide_the_cause_until_debug() {
-        assert_eq!(Error::SmcNotFound.power_notice(true), None);
+        assert_eq!(Error::SmcNotFound.power_notice(false), None);
+        let missing = Error::SmcNotFound.power_notice(true).unwrap();
+        assert!(missing.contains("[SMC_NOT_FOUND]"));
         assert_eq!(Error::SmcNotFound.power_hint(), None);
         let open = Error::SmcOpen(1);
         assert!(open.power_hint().unwrap().contains("[SMC_OPEN]"));
         let plain = open.power_notice(false).unwrap();
         assert!(plain.contains("[SMC_OPEN]") && !plain.contains("0x1"));
         assert!(open.power_notice(true).unwrap().contains("0x1"));
+        assert_eq!(Error::SmcResult(132).for_key("PDTR").code(), "SMC_RESULT");
     }
 }

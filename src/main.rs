@@ -21,7 +21,7 @@ use wattop::{error::Error, smc, telemetry::Sample};
 const HISTORY: usize = 300; // 5 minutes at 1 Hz
 const TICK: Duration = Duration::from_secs(1); // data refresh
 const FRAME: Duration = Duration::from_millis(200); // redraw, drives flow animation
-const INSTALL_HINT: &str = "menu bar: run wattop install-app";
+const INSTALL_HINT: &str = "no menu-bar app: wattop install-app";
 
 struct App {
     history: VecDeque<Sample>,
@@ -31,7 +31,7 @@ struct App {
     smc: Option<smc::Smc>,
     /// Port positions for this Mac model, None when unverified.
     ports: Option<&'static [silhouette::PortPos]>,
-    /// Chart footer hints: live power is off, the menu-bar app is missing.
+    /// Chart footer hints: no live power, no menu-bar app.
     hints: Vec<String>,
 }
 
@@ -385,7 +385,7 @@ fn draw_chart(f: &mut Frame, area: Rect, h: &VecDeque<Sample>, hints: &[String])
     } else {
         let text = format!(" {} ", hints.join(" · "));
         block.title_bottom(
-            Line::from(Span::styled(text, Style::new().fg(Color::DarkGray))).right_aligned(),
+            Line::from(Span::styled(text, Style::new().fg(Color::Gray))).right_aligned(),
         )
     };
     f.render_widget(
