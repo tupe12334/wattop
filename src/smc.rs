@@ -95,19 +95,20 @@ impl Smc {
         unsafe {
             let matching = IOServiceMatching(c"AppleSMC".as_ptr());
             if matching.is_null() {
-                return Err(error::Error::Smc("IOServiceMatching(AppleSMC) failed".into()).into());
+                return Err(error::Error::SmcMatch.into());
             }
             let service = IOServiceGetMatchingService(0, matching);
             if service == 0 {
-                return Err(error::Error::Smc("AppleSMC service not found".into()).into());
+                return Err(error::Error::SmcNotFound.into());
             }
             let mut conn = 0;
             let kr = IOServiceOpen(service, mach_task_self_, 0, &mut conn);
             IOObjectRelease(service);
             if kr != 0 {
-                return Err(
-                    error::Error::Smc(format!("IOServiceOpen(AppleSMC) failed: {kr:#x}")).into(),
-                );
+                return Err(error::Error::SmcOpen(format!(
+                    "IOServiceOpen(AppleSMC) failed: {kr:#x}"
+                ))
+                .into());
             }
             Ok(Smc { conn })
         }
@@ -132,8 +133,13 @@ impl Smc {
             ..Default::default()
         })?;
         let n = (size as usize).min(out.bytes.len());
-        decode_f32(info.key_info.data_type, &out.bytes[..n])
-            .map_err(|e| error::Error::Smc(format!("{key}: {e}")).into())
+        decode_f32(info.key_info.data_type, &out.bytes[..n]).map_err(|e| {
+            error::Error::SmcRead {
+                key: key.to_string(),
+                source: e.into(),
+            }
+            .into()
+        })
     }
 
     fn call(&self, input: KeyData) -> Result<KeyData> {
@@ -152,10 +158,10 @@ impl Smc {
             )
         };
         if kr != 0 {
-            return Err(error::Error::Smc(format!("SMC call failed: {kr:#x}")).into());
+            return Err(error::Error::SmcCall(format!("SMC call failed: {kr:#x}")).into());
         }
         if out.result != 0 {
-            return Err(error::Error::Smc(format!("SMC result code {}", out.result)).into());
+            return Err(error::Error::SmcResult(format!("SMC result code {}", out.result)).into());
         }
         Ok(out)
     }
@@ -175,21 +181,21 @@ fn key_code(key: &str) -> Result<u32> {
     let b: [u8; 4] = key
         .as_bytes()
         .try_into()
-        .map_err(|_| error::Error::Smc(format!("SMC key must be 4 bytes: {key}")))?;
+        .map_err(|_| error::Error::SmcKey(format!("SMC key must be 4 bytes: {key}")))?;
     Ok(u32::from_be_bytes(b))
 }
 
 /// Decodes an SMC "flt " value. Any other type is an error.
 fn decode_f32(data_type: u32, bytes: &[u8]) -> Result<f32> {
     if data_type != u32::from_be_bytes(*b"flt ") {
-        return Err(error::Error::Smc(format!(
+        return Err(error::Error::SmcType(format!(
             "unsupported SMC type {:?}",
             data_type.to_be_bytes()
         ))
         .into());
     }
     let b = <[u8; 4]>::try_from(bytes)
-        .map_err(|_| error::Error::Smc(format!("flt needs 4 bytes, got {}", bytes.len())))?;
+        .map_err(|_| error::Error::SmcLength(format!("flt needs 4 bytes, got {}", bytes.len())))?;
     Ok(f32::from_le_bytes(b))
 }
 
@@ -211,12 +217,17 @@ mod tests {
         let err = key_code("TOOLONG").unwrap_err();
         assert!(matches!(
             err.downcast_ref::<error::Error>(),
-            Some(error::Error::Smc(_))
+            Some(error::Error::SmcKey(_))
         ));
         let err = decode_f32(u32::from_be_bytes(*b"ui32"), &[0; 4]).unwrap_err();
         assert!(matches!(
             err.downcast_ref::<error::Error>(),
-            Some(error::Error::Smc(_))
+            Some(error::Error::SmcType(_))
+        ));
+        let err = decode_f32(u32::from_be_bytes(*b"flt "), &[0; 3]).unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<error::Error>(),
+            Some(error::Error::SmcLength(_))
         ));
     }
 }
