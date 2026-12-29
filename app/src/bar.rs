@@ -294,11 +294,11 @@ static ON_CLICK: OnceLock<(AppHandle, Handler, OnPanic)> = OnceLock::new();
 extern "C" fn clicked(id: *const c_char) {
     // SAFETY: Swift passes a C string that lives until this call returns.
     let id = unsafe { CStr::from_ptr(id) }.to_string_lossy();
-    if let Some((app, handler, on_panic)) = ON_CLICK.get() {
-        if let Some(err) = catch_panic(&id, || handler(app, &id)) {
-            // Showing the message can panic for the same reason. The log then has both.
-            catch_panic(&id, || on_panic(app, err.to_string()));
-        }
+    if let Some((app, handler, on_panic)) = ON_CLICK.get()
+        && let Some(err) = catch_panic(&id, || handler(app, &id))
+    {
+        // Showing the message can panic for the same reason. The log then has both.
+        catch_panic(&id, || on_panic(app, err.to_string()));
     }
 }
 
