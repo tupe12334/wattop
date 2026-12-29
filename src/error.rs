@@ -4,6 +4,7 @@ use std::error::Error as StdError;
 use std::fmt;
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// The IORegistry has no AppleSmartBattery entry (a desktop Mac).
     NoBattery,
@@ -42,7 +43,7 @@ impl fmt::Display for Error {
             | Error::SmcKey(msg)
             | Error::SmcType(msg)
             | Error::SmcLength(msg) => f.write_str(msg),
-            Error::SmcRead { key, source } => write!(f, "{key}: {source}"),
+            Error::SmcRead { key, .. } => f.write_str(key),
         }
     }
 }
@@ -85,8 +86,16 @@ mod tests {
                 source: Box::new(Error::SmcType("unsupported SMC type".into())),
             }
             .to_string(),
-            "PDTR: unsupported SMC type"
+            "PDTR"
         );
+        let shown = format!(
+            "{:#}",
+            anyhow::Error::from(Error::SmcRead {
+                key: "PDTR".into(),
+                source: Box::new(Error::SmcType("unsupported SMC type".into())),
+            })
+        );
+        assert_eq!(shown, "PDTR: unsupported SMC type");
     }
 
     #[test]

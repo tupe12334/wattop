@@ -47,16 +47,33 @@ impl App {
     }
 }
 
+/// A missing SMC is silent: ioreg values are the normal fallback there.
+fn worth_reporting(e: &anyhow::Error) -> bool {
+    !matches!(
+        e.downcast_ref::<wattop::error::Error>(),
+        Some(wattop::error::Error::SmcNotFound)
+    )
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if !args.is_empty() {
         std::process::exit(install_app::dispatch(&args));
     }
+    let smc = match smc::Smc::open() {
+        Ok(s) => Some(s),
+        Err(e) => {
+            if worth_reporting(&e) {
+                eprintln!("wattop: live power is off: {e:#}");
+            }
+            None
+        }
+    };
     let mut app = App {
         history: VecDeque::new(),
         last: Err("loading".into()),
         sys: System::new()?,
-        smc: smc::Smc::open().ok(),
+        smc,
         ports: silhouette::layout(&silhouette::model()),
         app_hint: !install_app::app_installed(),
     };
@@ -451,5 +468,19 @@ mod tests {
         assert!(heights(24)[2] >= 8);
         assert_eq!(heights(60)[0], 12);
         assert_eq!(heights(60).iter().sum::<u16>(), 60);
+    }
+}
+
+#[cfg(test)]
+mod smc_report_tests {
+    use super::*;
+
+    #[test]
+    fn missing_smc_is_silent_other_errors_are_reported() {
+        let missing: anyhow::Error = wattop::error::Error::SmcNotFound.into();
+        assert!(!worth_reporting(&missing));
+        let open: anyhow::Error =
+            wattop::error::Error::SmcOpen("IOServiceOpen(AppleSMC) failed: 0x1".into()).into();
+        assert!(worth_reporting(&open));
     }
 }
