@@ -1,8 +1,9 @@
 //! Menu-bar app: shows live power stats in the macOS menu bar.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::io::ErrorKind;
 use std::os::unix::process::CommandExt;
-use std::process::Command;
+use std::process::{Child, Command};
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent};
@@ -11,68 +12,126 @@ use wattop::{smc, telemetry::Sample};
 
 mod bar;
 mod cli_link;
+mod error;
+mod log;
 mod watchdog;
 mod widget;
 
 use bar::{Preset, View};
+use error::AppError;
 
 /// Latest sample and the menu's own state. Managed as app state behind a Mutex.
 struct Shared {
     preset: Preset,
-    /// `None` until the first sample arrives.
+    /// `None` until the first sample arrives. An `Err` holds the short message for the menu.
     last: Option<Result<Sample, String>>,
     /// Result of the last "Install Command-Line Tool" click.
     note: String,
     /// Whether the app starts at login. Read at start and after a login click, so a change
     /// made in System Settings shows only after a restart.
-    login: bool,
     /// Why the last view choice was not saved, empty when it was.
     save_error: String,
 }
 
 /// Holds one `Preset::id` as a JSON string, in the app config directory. On macOS that is
-/// ~/Library/Application Support/<identifier in tauri.conf.json>. A missing or invalid file
-/// means the default view. Versions up to 0.5.0 used selection.json, which is no longer read.
+/// ~/Library/Application Support/<identifier in tauri.conf.json>. A missing file means the
+/// default view, and logs nothing. An invalid file logs and means the default view too.
+/// Versions up to 0.5.0 used selection.json, which is no longer read.
 const PRESET_FILE: &str = "preset.json";
 
-fn load_preset(app: &AppHandle) -> Preset {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .and_then(|d| std::fs::read_to_string(d.join(PRESET_FILE)).ok())
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
-}
+/// The log file, in the app config directory, next to the preset.
+const LOG_FILE: &str = "wattop.log";
 
-fn save_preset(app: &AppHandle, preset: Preset) -> Result<(), String> {
-    let msg = |m: String| {
-        eprintln!("wattop: {m}");
-        Err(m)
-    };
+/// The last login-item check that failed. A repeat stays quiet until a check succeeds.
+static LOGIN_CHECK: Mutex<Option<String>> = Mutex::new(None);
+
+fn load_preset(app: &AppHandle) -> Preset {
     let dir = match app.path().app_config_dir() {
         Ok(dir) => dir,
         Err(e) => {
-            return msg(format!(
-                "cannot find the config folder to save the view: {e}"
-            ));
+            log::error(&AppError::ConfigDir {
+                cause: e.to_string(),
+            });
+            return Preset::default();
         }
     };
-    // A failed save would quietly bring back the default view at the next launch, so say why.
+    let path = dir.join(PRESET_FILE);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+            log::error(&AppError::ParsePreset {
+                path,
+                cause: e.to_string(),
+            });
+            Preset::default()
+        }),
+        Err(e) if e.kind() == ErrorKind::NotFound => Preset::default(),
+        Err(e) => {
+            log::error(&AppError::ReadPreset {
+                path,
+                cause: e.to_string(),
+            });
+            Preset::default()
+        }
+    }
+}
+
+fn save_preset(app: &AppHandle, preset: Preset) {
+    let dir = match app.path().app_config_dir() {
+        Ok(dir) => dir,
+        Err(e) => {
+            log::error(&AppError::ConfigDir {
+                cause: e.to_string(),
+            });
+            return;
+        }
+    };
+    // A failed save would quietly bring back the default view at the next launch, so log why.
     if let Err(e) = std::fs::create_dir_all(&dir) {
-        return msg(format!("cannot create {}: {e}", dir.display()));
+        log::error(&AppError::CreateDir {
+            path: dir,
+            cause: e.to_string(),
+        });
+        return;
     }
     let path = dir.join(PRESET_FILE);
     match serde_json::to_string(&preset) {
-        Ok(json) => match std::fs::write(&path, json) {
-            Ok(()) => Ok(()),
-            Err(e) => msg(format!("cannot save the view to {}: {e}", path.display())),
-        },
-        Err(e) => msg(format!("cannot encode the view: {e}")),
+        Ok(json) => {
+            if let Err(e) = std::fs::write(&path, json) {
+                log::error(&AppError::SavePreset {
+                    path,
+                    cause: e.to_string(),
+                });
+            }
+        }
+        Err(e) => log::error(&AppError::EncodePreset {
+            cause: e.to_string(),
+        }),
+    }
+}
+
+/// Whether launch at login is on. A failed check counts as off, and logs once until it works.
+fn login_on(app: &AppHandle) -> bool {
+    let mut seen = LOGIN_CHECK.lock().unwrap_or_else(|e| e.into_inner());
+    match app.autolaunch().is_enabled() {
+        Ok(on) => {
+            *seen = None;
+            on
+        }
+        Err(e) => {
+            log::error_once(
+                &mut seen,
+                &AppError::LoginRead {
+                    cause: e.to_string(),
+                },
+            );
+            false
+        }
     }
 }
 
 /// Changes the shared state, then shows it.
 fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
+    let login = login_on(app);
     let state = app.state::<Mutex<Shared>>();
     let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
     change(&mut g);
@@ -80,7 +139,7 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
     // This cannot deadlock only because `wattop_bar_update` hands the drawing to the main thread
     // and returns. If it ever calls back into `on_menu` before it returns, unlock first.
     let shown = format!("{} {}", g.save_error, g.note).trim().to_owned();
-    bar::show(&View::new(g.last.as_ref(), g.preset, g.login, &shown));
+    bar::show(&View::new(g.last.as_ref(), g.preset, login, &shown));
 }
 
 /// Runs the bundled TUI in iTerm2 when present, else `wattop` from PATH in Terminal.
@@ -100,50 +159,63 @@ fn open_dashboard() {
             .args(["-e", r#"tell application "Terminal" to do script "wattop""#])
             .spawn(),
     };
-    // Reap the child on a thread, so that it does not stay defunct.
-    if let Ok(mut child) = spawned {
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
+    match spawned {
+        Ok(child) => wait_for_script(child),
+        Err(e) => log::error(&AppError::OpenDashboard {
+            cause: e.to_string(),
+        }),
     }
+}
+
+/// Logs a failed `osascript` run. It waits on its own thread, so the menu keeps working.
+fn wait_for_script(mut child: Child) {
+    std::thread::spawn(move || match child.wait() {
+        Ok(status) if status.success() => {}
+        Ok(status) => log::error(&AppError::DashboardExit {
+            cause: status.to_string(),
+        }),
+        Err(e) => log::error(&AppError::DashboardExit {
+            cause: e.to_string(),
+        }),
+    });
 }
 
 /// Starts a new copy of the app, then the caller exits. Keeps the old process if the start fails.
 fn restart_app() {
-    eprintln!("wattop: the sampler loop stalled for 60 s, restarting");
+    log::error(&AppError::SamplerStall);
     let started = std::env::current_exe().and_then(|exe| {
         // A new process group keeps launchd from killing the new copy with the old job.
         Command::new(exe).process_group(0).spawn()
     });
     match started {
         Ok(_) => std::process::exit(1),
-        Err(e) => eprintln!("wattop: cannot restart the app, keeping the old process: {e}"),
+        Err(e) => log::error(&AppError::Restart {
+            cause: e.to_string(),
+        }),
     }
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
     if let Some(preset) = id.strip_prefix("preset:").and_then(Preset::from_id) {
-        let r = save_preset(app, preset);
-        update(app, |s| {
-            s.preset = preset;
-            s.save_error = r.err().unwrap_or_default();
-        });
+        save_preset(app, preset);
+        update(app, |s| s.preset = preset);
         return;
     }
     match id {
         "login" => {
             let al = app.autolaunch();
-            let changed = al
-                .is_enabled()
-                .and_then(|on| if on { al.disable() } else { al.enable() });
-            let on = al.is_enabled();
+            let enable = !login_on(app);
+            let result = if enable { al.enable() } else { al.disable() };
+            let failure = result.err().map(|e| AppError::LoginSet {
+                enable,
+                cause: e.to_string(),
+            });
+            if let Some(err) = &failure {
+                log::error(err);
+            }
             update(app, |s| {
-                match on {
-                    Ok(v) => s.login = v,
-                    Err(e) => s.save_error = format!("cannot read Launch at Login: {e}"),
-                }
-                if let Err(e) = changed {
-                    s.save_error = format!("cannot change Launch at Login: {e}");
+                if let Some(err) = &failure {
+                    s.save_error = err.to_string();
                 }
             });
         }
@@ -165,27 +237,57 @@ fn show_menu_panic(app: &AppHandle, msg: String) {
 fn setup(app: &mut tauri::App) {
     app.set_activation_policy(ActivationPolicy::Accessory);
     let handle = app.handle().clone();
+    if let Ok(dir) = handle.path().app_config_dir() {
+        log::set_file(dir.join(LOG_FILE));
+    }
     let login = handle.autolaunch().is_enabled();
     app.manage(Mutex::new(Shared {
         preset: load_preset(&handle),
         last: None,
         note: String::new(),
-        login: login.as_ref().copied().unwrap_or(false),
         save_error: login
             .err()
-            .map(|e| format!("cannot read Launch at Login: {e}"))
+            .map(|e| {
+                AppError::LoginRead {
+                    cause: e.to_string(),
+                }
+                .to_string()
+            })
             .unwrap_or_default(),
     }));
     bar::start(handle.clone(), on_menu, show_menu_panic);
     update(&handle, |_| ());
 
     // Same sampling as the TUI: the SMC is opened once and read every tick.
-    let smc = smc::Smc::open().ok();
+    let smc = match smc::Smc::open() {
+        Ok(smc) => Some(smc),
+        Err(e) => {
+            // The sampler still runs, on the IORegistry watts.
+            log::warn(&AppError::SmcOpen {
+                cause: format!("{e:#}"),
+            });
+            None
+        }
+    };
     let (tick_tx, tick_rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut widget = widget::Reloader::default();
+        // The last sample failure logged. A repeat stays quiet until a sample succeeds.
+        let mut seen = None;
         loop {
-            let r = wattop::sample(smc.as_ref()).map_err(|e| format!("{e:#}"));
+            let r = match wattop::sample(smc.as_ref()) {
+                Ok(s) => {
+                    seen = None;
+                    Ok(s)
+                }
+                Err(e) => {
+                    let err = AppError::Sample {
+                        cause: format!("{e:#}"),
+                    };
+                    log::error_once(&mut seen, &err);
+                    Err(err.to_string())
+                }
+            };
             let port = r
                 .as_ref()
                 .ok()

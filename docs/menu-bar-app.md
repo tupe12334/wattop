@@ -23,7 +23,7 @@ Each view keeps one width, so the items next to it do not move. The symbols have
 - **Time Remaining** shows the charge, such as `80%`, when the charger is connected but the battery is not charging.
 - A warning symbol means that the charger is too weak: the Mac uses more than it gives, so the battery drains.
 - A `—` means that there is no value yet, such as before macOS has a time estimate.
-- A question mark means that the app cannot read the power. Open the menu to see why.
+- A question mark means that the app cannot read the power. The menu shows a short message. The cause goes to the log file `~/Library/Application Support/io.github.tupe12334.wattop/wattop.log`, also after a Finder or login launch.
 
 ## The menu
 

@@ -1,5 +1,7 @@
 //! What the menu-bar item and its menu say. The Swift side draws it: app/swift/StatusBar.swift.
 
+use crate::error::AppError;
+use crate::log;
 use serde::{Deserialize, Serialize};
 use std::ffi::{CStr, CString, c_char};
 use std::sync::OnceLock;
@@ -326,13 +328,21 @@ pub fn show(view: &View) {
     }
 }
 
-/// `None` means that the menu bar keeps its last reading, so say why on stderr.
+/// `None` means that the menu bar keeps its last reading, so log why.
 fn c_json(value: &impl Serialize) -> Option<CString> {
     let json = serde_json::to_string(value)
-        .inspect_err(|e| eprintln!("wattop: cannot encode the bar JSON: {e}"))
+        .inspect_err(|e| {
+            log::error(&AppError::BarJson {
+                cause: e.to_string(),
+            })
+        })
         .ok()?;
     CString::new(json)
-        .inspect_err(|e| eprintln!("wattop: cannot pass the bar JSON to Swift: {e}"))
+        .inspect_err(|e| {
+            log::error(&AppError::BarText {
+                cause: e.to_string(),
+            })
+        })
         .ok()
 }
 

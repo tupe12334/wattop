@@ -17,7 +17,7 @@ A leg of the ring lights up when power moves along it. The colour names the sour
 
 A leg has no arrow. Bright pulses run along a lit leg, the way the power moves. See [Flow animation](#flow-animation).
 
-For some seconds after a charger is unplugged, the IORegistry still gives the old charge watts. So the net motion follows the charger first and the watts second. A full battery on a charger holds, because macOS lets it cover load peaks and the watts sign flips every few seconds. The rules are `motion`, `charges` and `drains` in [widget/Sources/PowerSample.swift](../widget/Sources/PowerSample.swift). The terminal panel uses `flows()` in [src/flow.rs](../src/flow.rs), which follows the watts alone. See [Energy flow model](how-it-works.md#energy-flow-model).
+For some seconds after a charger is unplugged, the IORegistry still gives the old charge watts. So the net motion follows the charger first and the watts second. A full battery on a charger holds, because macOS lets it cover load peaks and the watts sign flips every few seconds. The rules are `motion`, `charges` and `drains` in [widget/Sources/PowerSample.swift](../widget/Sources/PowerSample.swift). The terminal panel uses `flows()` in [src/dashboard/flow.rs](../src/dashboard/flow.rs), which follows the watts alone. See [Energy flow model](how-it-works.md#energy-flow-model).
 
 ## The power port station
 

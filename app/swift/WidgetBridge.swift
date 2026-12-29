@@ -49,13 +49,23 @@ public func wattopWidgetsOnScreen(_ visible: UnsafeMutablePointer<Bool>) -> Bool
     }
 }
 
+/// Set after the first failed read of the window list. That failure logs once per run.
+private var windowListFailed = false
+
 /// True or false when the window list was read. Nil when it could not be read.
 private func widgetsOnScreen() -> Bool? {
     let session = CGSessionCopyCurrentDictionary() as? [String: Any]
     if session?["CGSSessionScreenIsLocked"] as? Bool == true { return false }
     if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return false }
     let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
-    guard let windows = onScreen as? [[String: Any]] else { return nil }
+    guard let windows = onScreen as? [[String: Any]] else {
+        if !windowListFailed {
+            windowListFailed = true
+            NSLog("level=warn app=wattop msg=\"cannot read the window list\"")
+        }
+        return nil
+    }
+    windowListFailed = false
 
     // The list runs front to back. App windows seen so far can cover what comes after them.
     var covers: [CGRect] = []

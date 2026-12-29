@@ -1,7 +1,7 @@
-mod battery;
-mod flow;
+mod dashboard;
 mod install_app;
-mod silhouette;
+
+use dashboard::{battery, flow, silhouette};
 
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode};

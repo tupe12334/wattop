@@ -138,13 +138,17 @@ fn missing_estimate_keeps_the_state() {
 }
 
 #[test]
-fn failed_sample_shows_dashes_and_the_error() {
-    let failed = Err("no battery".into());
+fn failed_sample_shows_dashes_and_the_short_message() {
+    let failed = Err(AppError::Sample {
+        cause: "no battery".into(),
+    }
+    .to_string());
     let v = View::new(Some(&failed), Preset::default(), false, "");
     assert_eq!(v.state, State::Unknown);
     assert_eq!(v.percent, None);
     assert_eq!((v.time.as_str(), v.net.as_str()), (NONE, NONE));
-    assert_eq!(v.subtitle, "no battery");
+    assert_eq!(v.subtitle, "cannot read the power");
+    assert!(!v.spoken.contains("no battery"), "{}", v.spoken);
 }
 
 #[test]

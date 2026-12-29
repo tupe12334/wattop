@@ -274,11 +274,11 @@ Update each path as follows.
 
 2. Check for hidden items. macOS hides menu bar items when the bar is full. Quit other menu bar apps, or hold ⌘ and drag other items to make room.
 
-3. If the item shows a question mark, sampling failed. Click the item and read the line under **No Power Data**.
+3. If the item shows a question mark, sampling failed. Click the item and read the line under **No Power Data**. For the cause, read the log file: `~/Library/Application Support/io.github.tupe12334.wattop/wattop.log`.
 
-### "no AppleSmartBattery entry (desktop Mac?)"
+### "cannot read the power"
 
-wattop needs a laptop battery. A desktop Mac has no battery entry. The terminal dashboard shows the error in its top panel. The menu-bar app shows it at the top of the menu, under **No Power Data**.
+The menu-bar app shows `cannot read the power` under **No Power Data**. wattop needs a laptop battery. A desktop Mac has no battery entry, and the log then says `no AppleSmartBattery entry (desktop Mac?)`. Read the cause in the log file: `~/Library/Application Support/io.github.tupe12334.wattop/wattop.log`. The terminal dashboard shows the same error in its top panel.
 
 ### Intel Mac: "the menu-bar app is built for Apple Silicon (aarch64) only"
 
