@@ -75,14 +75,35 @@ enum State {
     Unknown,
 }
 
+/// How many samples in a row a full battery must drain before the charger counts as too weak.
+/// The app takes one sample per second, so this is about one minute.
+/// The battery covers short load peaks on a good charger too. Without the SMC, macOS repeats one
+/// peak for about 20 samples.
+const STEADY_DRAIN: u32 = 60;
+
+fn is_full(s: &Sample) -> bool {
+    s.fully_charged || s.percent >= 100
+}
+
+/// Counts the samples in a row in which a full battery drains on a charger. `run` is the count
+/// before `s`.
+pub fn full_drain(run: u32, s: &Sample) -> u32 {
+    if s.plugged_in && is_full(s) && s.battery_w.round() < 0.0 {
+        run.saturating_add(1)
+    } else {
+        0
+    }
+}
+
 impl State {
-    fn of(s: &Sample) -> Self {
+    fn of(s: &Sample, full_drain: u32) -> Self {
         // The bar shows whole watts, so a drift below half a watt counts as holding.
         // Without this the warning would flicker while macOS pauses charging.
         let still = s.battery_w.round() == 0.0;
         match s.motion() {
             _ if !s.plugged_in => State::Battery,
-            Motion::Holding if s.fully_charged || s.percent >= 100 => State::Full,
+            Motion::Holding if full_drain >= STEADY_DRAIN => State::Weak,
+            Motion::Holding if is_full(s) => State::Full,
             Motion::Holding => State::Holding,
             _ if still => State::Holding,
             Motion::Charging => State::Charging,
@@ -120,23 +141,26 @@ pub struct View {
     details: [[String; 2]; 4],
     spoken: String,
     login: bool,
+    error: String,
     note: String,
 }
 
 const NONE: &str = "—";
 
 impl View {
-    /// `last` is the latest reading, `None` before the first one.
+    /// `last` is the latest reading, `None` before the first one. `drain` is its `full_drain`.
     pub fn new(
         last: Option<&Result<Sample, String>>,
+        drain: u32,
         preset: Preset,
         login: bool,
+        error: &str,
         note: &str,
     ) -> Self {
         let s = last.and_then(|r| r.as_ref().ok());
         let text = |f: &dyn Fn(&Sample) -> String| s.map_or(NONE.to_string(), f);
         let state = match last {
-            Some(Ok(s)) => State::of(s),
+            Some(Ok(s)) => State::of(s, drain),
             Some(Err(_)) => State::Unknown,
             None => State::Loading,
         };
@@ -196,6 +220,7 @@ impl View {
             charge,
             spoken,
             login,
+            error: error.into(),
             note: note.into(),
         }
     }
@@ -284,22 +309,49 @@ unsafe extern "C" {
 }
 
 type Handler = fn(&AppHandle, &str);
+/// Gets the error of a menu action that panicked, to show the user.
+type OnPanic = fn(&AppHandle, AppError);
 
-/// The app and its click handler. Swift calls back through a plain C function.
-static ON_CLICK: OnceLock<(AppHandle, Handler)> = OnceLock::new();
+/// The app, its click handler and its panic handler. Swift calls back through a plain C function.
+static ON_CLICK: OnceLock<(AppHandle, Handler, OnPanic)> = OnceLock::new();
 
 extern "C" fn clicked(id: *const c_char) {
     // SAFETY: Swift passes a C string that lives until this call returns.
     let id = unsafe { CStr::from_ptr(id) }.to_string_lossy();
-    if let Some((app, handler)) = ON_CLICK.get() {
-        handler(app, &id);
+    if let Some((app, handler, on_panic)) = ON_CLICK.get()
+        && let Some(err) = catch_panic(&id, || handler(app, &id))
+    {
+        // Showing the error can panic for the same reason. The log then has both.
+        catch_panic(&id, || on_panic(app, err));
     }
+}
+
+/// Runs `f` and logs a panic in it. A panic must not unwind into Swift, which would abort the app.
+fn catch_panic(action: &str, f: impl FnOnce()) -> Option<AppError> {
+    let p = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).err()?;
+    let err = AppError::MenuPanic {
+        action: action.to_string(),
+        cause: panic_text(&*p),
+    };
+    log::error(&err);
+    Some(err)
+}
+
+/// The text of a panic payload. A payload that is not text, or is empty, gives `unknown panic`.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown panic".to_string())
 }
 
 /// Adds the item to the menu bar. Call once, on the main thread.
 /// `handler` gets the action id of each click, on the main thread.
-pub fn start(app: AppHandle, handler: Handler) {
-    let _ = ON_CLICK.set((app, handler));
+/// `on_panic` gets the error of a click whose handler panicked.
+pub fn start(app: AppHandle, handler: Handler, on_panic: OnPanic) {
+    let _ = ON_CLICK.set((app, handler, on_panic));
     if let Some(list) = c_json(&Preset::ALL.map(|p| [p.id(), p.label()])) {
         // SAFETY: Swift copies the string before it returns. `clicked` is a static function.
         unsafe { wattop_bar_start(list.as_ptr(), clicked) };
