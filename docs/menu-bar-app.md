@@ -33,7 +33,7 @@ Each view keeps one width, so the items next to it do not move. The symbols have
 - **Open Terminal Dashboard:** opens the terminal dashboard. See [Open the terminal dashboard](#open-the-terminal-dashboard).
 - **Show in Menu Bar:** a submenu with the three views. A check mark shows the current one. The app remembers your choice.
 - **Launch at Login:** a check item. See [Launch at login](#launch-at-login).
-- **Install Command-Line Tool:** links the bundled `wattop` to `~/.local/bin/wattop`. A line below it then shows the result, and also an error when the app cannot save your view choice. See `install()` in [app/src/cli_link.rs](../app/src/cli_link.rs).
+- **Install Command-Line Tool:** links the bundled `wattop` to `~/.local/bin/wattop`. A line below it then shows the result. See `install()` in [app/src/cli_link.rs](../app/src/cli_link.rs).
 - **Quit Wattop:** quits the app.
 
 ## Launch at login

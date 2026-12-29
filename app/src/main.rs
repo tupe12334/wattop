@@ -27,9 +27,7 @@ struct Shared {
     last: Option<Result<Sample, String>>,
     /// Result of the last "Install Command-Line Tool" click.
     note: String,
-    /// Whether the app starts at login. Read at start and after a login click, so a change
-    /// made in System Settings shows only after a restart.
-    /// Why the last view choice was not saved, empty when it was.
+    /// Why the last menu action failed, empty when none did.
     save_error: String,
 }
 
