@@ -83,14 +83,25 @@ fn full_battery_shows_full_and_no_flow() {
 
 #[test]
 fn full_battery_on_weak_charger_shows_weak() {
-    let v = view(Sample {
-        percent: 100,
-        fully_charged: false,
-        battery_w: -1.5,
-        minutes_left: None,
-        ..charging()
-    });
-    assert_eq!(v.state, State::Weak);
+    for (percent, fully_charged) in [(100, false), (99, true)] {
+        let v = view(Sample {
+            percent,
+            fully_charged,
+            battery_w: -1.5,
+            minutes_left: None,
+            ..charging()
+        });
+        assert_eq!(v.state, State::Weak, "at {percent}%");
+    }
+}
+
+#[test]
+fn a_panic_in_a_menu_action_is_caught() {
+    assert!(catch_panic("login", || ()).is_none());
+    let err = catch_panic("login", || panic!("boom")).unwrap();
+    assert!(
+        matches!(err, AppError::MenuPanic { action, cause } if action == "login" && cause == "boom")
+    );
 }
 
 #[test]

@@ -28,7 +28,7 @@ struct Shared {
     /// Result of the last "Install Command-Line Tool" click.
     note: String,
     /// Why the last menu action failed, empty when none did.
-    save_error: String,
+    action_error: String,
 }
 
 /// Holds one `Preset::id` as a JSON string, in the app config directory. On macOS that is
@@ -138,7 +138,7 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
     // Send it under the lock, so that two threads cannot show their readings out of order.
     // This cannot deadlock only because `wattop_bar_update` hands the drawing to the main thread
     // and returns. If it ever calls back into `on_menu` before it returns, unlock first.
-    let shown = [&login_error, &g.save_error, &g.note]
+    let shown = [&login_error, &g.action_error, &g.note]
         .into_iter()
         .filter(|s| !s.is_empty())
         .cloned()
@@ -202,7 +202,7 @@ fn restart_app() {
 
 fn on_menu(app: &AppHandle, id: &str) {
     // A new action clears the last failure. A failing action sets it again.
-    update(app, |s| s.save_error.clear());
+    update(app, |s| s.action_error.clear());
     if let Some(preset) = id.strip_prefix("preset:").and_then(Preset::from_id) {
         save_preset(app, preset);
         update(app, |s| s.preset = preset);
@@ -222,7 +222,7 @@ fn on_menu(app: &AppHandle, id: &str) {
             }
             update(app, |s| {
                 if let Some(err) = &failure {
-                    s.save_error = err.to_string();
+                    s.action_error = err.to_string();
                 }
             });
         }
@@ -238,7 +238,7 @@ fn on_menu(app: &AppHandle, id: &str) {
 
 /// Shows a menu action that panicked, so the user sees that it failed.
 fn show_menu_panic(app: &AppHandle, msg: String) {
-    update(app, |s| s.save_error = msg);
+    update(app, |s| s.action_error = msg);
 }
 
 fn setup(app: &mut tauri::App) {
@@ -251,7 +251,7 @@ fn setup(app: &mut tauri::App) {
         preset: load_preset(&handle),
         last: None,
         note: String::new(),
-        save_error: String::new(),
+        action_error: String::new(),
     }));
     bar::start(handle.clone(), on_menu, show_menu_panic);
     update(&handle, |_| ());

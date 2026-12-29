@@ -36,6 +36,8 @@ Each view keeps one width, so the items next to it do not move. The symbols have
 - **Install Command-Line Tool:** links the bundled `wattop` to `~/.local/bin/wattop`. A line below it then shows the result. See `install()` in [app/src/cli_link.rs](../app/src/cli_link.rs).
 - **Quit Wattop:** quits the app.
 
+A line in the menu tells you when an action fails, or when the app cannot check Launch at Login.
+
 ## Launch at login
 
 The app uses `tauri-plugin-autostart` with the `LaunchAgent` launcher. The check item turns the login item on and off. See `on_menu()` in [app/src/main.rs](../app/src/main.rs).
