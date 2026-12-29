@@ -65,6 +65,7 @@ private func widgetsOnScreen() -> Bool? {
         }
         return nil
     }
+    windowListFailed = false
 
     // The list runs front to back. App windows seen so far can cover what comes after them.
     var covers: [CGRect] = []

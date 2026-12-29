@@ -19,6 +19,7 @@ pub enum AppError {
     SmcOpen { cause: String },
     Sample { cause: String },
     Restart { cause: String },
+    SamplerStall,
     BarJson { cause: String },
     BarText { cause: String },
     CliNotBundled,
@@ -44,6 +45,7 @@ impl fmt::Display for AppError {
             Self::SmcOpen { .. } => "cannot open the SMC sensors",
             Self::Sample { .. } => "cannot read the power",
             Self::Restart { .. } => "cannot restart the app, keeping the old process",
+            Self::SamplerStall => "the sampler loop stalled, restarting the app",
             Self::BarJson { .. } => "cannot encode the menu bar view",
             Self::BarText { .. } => "cannot pass the menu bar view to Swift",
             Self::CliNotBundled => "the command-line tool is not bundled in this build",
@@ -64,8 +66,9 @@ impl AppError {
             | Self::SavePreset { path, cause }
             | Self::CliLink { path, cause }
             | Self::CliUnlink { path, cause } => (Some(path), Some(cause)),
-            Self::LoginSet { cause, .. } | Self::ConfigDir { cause } => (None, Some(cause)),
-            Self::EncodePreset { cause }
+            Self::LoginSet { cause, .. }
+            | Self::ConfigDir { cause }
+            | Self::EncodePreset { cause }
             | Self::OpenDashboard { cause }
             | Self::DashboardExit { cause }
             | Self::LoginRead { cause }
@@ -74,7 +77,7 @@ impl AppError {
             | Self::Restart { cause }
             | Self::BarJson { cause }
             | Self::BarText { cause } => (None, Some(cause)),
-            Self::CliNotBundled | Self::NoHome => (None, None),
+            Self::CliNotBundled | Self::NoHome | Self::SamplerStall => (None, None),
         };
         let mut fields = Vec::new();
         if let Some(cause) = cause {
@@ -163,6 +166,14 @@ mod tests {
             (
                 AppError::Sample { cause: "x".into() },
                 "cannot read the power",
+            ),
+            (
+                AppError::Restart { cause: "x".into() },
+                "cannot restart the app, keeping the old process",
+            ),
+            (
+                AppError::SamplerStall,
+                "the sampler loop stalled, restarting the app",
             ),
             (
                 AppError::BarJson { cause: "x".into() },

@@ -35,6 +35,9 @@ struct Shared {
 /// Versions up to 0.5.0 used selection.json, which is no longer read.
 const PRESET_FILE: &str = "preset.json";
 
+/// The log file, in the app config directory, next to the preset.
+const LOG_FILE: &str = "wattop.log";
+
 /// The last login-item check that failed. A repeat stays quiet until a check succeeds.
 static LOGIN_CHECK: Mutex<Option<String>> = Mutex::new(None);
 
@@ -174,7 +177,7 @@ fn wait_for_script(mut child: Child) {
 
 /// Starts a new copy of the app, then the caller exits. Keeps the old process if the start fails.
 fn restart_app() {
-    eprintln!("wattop: the sampler loop stalled for 60 s, restarting");
+    log::error(&AppError::SamplerStall);
     let started = std::env::current_exe().and_then(|exe| {
         // A new process group keeps launchd from killing the new copy with the old job.
         Command::new(exe).process_group(0).spawn()
@@ -219,6 +222,9 @@ fn on_menu(app: &AppHandle, id: &str) {
 fn setup(app: &mut tauri::App) {
     app.set_activation_policy(ActivationPolicy::Accessory);
     let handle = app.handle().clone();
+    if let Ok(dir) = handle.path().app_config_dir() {
+        log::set_file(dir.join(LOG_FILE));
+    }
     app.manage(Mutex::new(Shared {
         preset: load_preset(&handle),
         last: None,
