@@ -14,6 +14,7 @@ You need:
 
 - Rust stable. Install with [rustup](https://rustup.rs).
 - macOS on Apple Silicon. The live readings need an Apple laptop.
+- Linux is not supported: the crate links Apple frameworks, so clippy and `cargo test` run only on macOS.
 - The Xcode command line tools, for the menu-bar app and the desktop widget. Both compile Swift with `swiftc`. The app's build script runs it too, so `cargo clippy --workspace` and `cargo test --workspace` need the tools as well.
 - `tauri-cli` version 2, only for the menu-bar app. See [Install: build from source](docs/install.md#path-4-build-from-source).
 
