@@ -47,12 +47,22 @@ impl App {
     }
 }
 
-/// A missing SMC is silent: ioreg values are the normal fallback there.
-fn worth_reporting(e: &anyhow::Error) -> bool {
-    !matches!(
-        e.downcast_ref::<wattop::error::Error>(),
-        Some(wattop::error::Error::SmcNotFound)
-    )
+/// The exit message for a failed SMC open. A missing SMC gives none: ioreg values are the normal fallback there.
+fn power_notice(e: &anyhow::Error, debug: bool) -> Option<String> {
+    use wattop::error::Error;
+    if matches!(e.downcast_ref(), Some(Error::SmcNotFound)) {
+        return None;
+    }
+    let mut text = String::from(
+        "wattop: live power was off, because macOS did not open the power sensor. \
+         The watts came from the battery data, which updates about every 20 seconds. ",
+    );
+    if debug {
+        text.push_str(&format!("Cause: {e:#}"));
+    } else {
+        text.push_str("Run `WATTOP_DEBUG=1 wattop` to see the cause.");
+    }
+    Some(text)
 }
 
 fn main() -> Result<()> {
@@ -60,13 +70,11 @@ fn main() -> Result<()> {
     if !args.is_empty() {
         std::process::exit(install_app::dispatch(&args));
     }
-    let smc = match smc::Smc::open() {
-        Ok(s) => Some(s),
+    let (smc, notice) = match smc::Smc::open() {
+        Ok(s) => (Some(s), None),
         Err(e) => {
-            if worth_reporting(&e) {
-                eprintln!("wattop: live power is off: {e:#}");
-            }
-            None
+            let debug = std::env::var_os("WATTOP_DEBUG").is_some();
+            (None, power_notice(&e, debug))
         }
     };
     let mut app = App {
@@ -98,6 +106,10 @@ fn main() -> Result<()> {
         }
     };
     ratatui::restore();
+    // The dashboard hides stderr while it runs.
+    if let Some(text) = notice {
+        eprintln!("{text}");
+    }
     res
 }
 
@@ -472,15 +484,15 @@ mod tests {
 }
 
 #[cfg(test)]
-mod smc_report_tests {
-    use super::*;
+mod power_notice_tests {
+    use super::power_notice;
+    use wattop::error::Error;
 
     #[test]
-    fn missing_smc_is_silent_other_errors_are_reported() {
-        let missing: anyhow::Error = wattop::error::Error::SmcNotFound.into();
-        assert!(!worth_reporting(&missing));
-        let open: anyhow::Error =
-            wattop::error::Error::SmcOpen("IOServiceOpen(AppleSMC) failed: 0x1".into()).into();
-        assert!(worth_reporting(&open));
+    fn plain_text_hides_the_code_until_debug() {
+        assert_eq!(power_notice(&Error::SmcNotFound.into(), true), None);
+        let open = Error::SmcOpen("failed: 0x1".into()).into();
+        assert!(!power_notice(&open, false).unwrap().contains("0x1"));
+        assert!(power_notice(&open, true).unwrap().contains("0x1"));
     }
 }
