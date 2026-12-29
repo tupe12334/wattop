@@ -31,6 +31,8 @@ struct Shared {
     note: String,
     /// Why the last menu action failed.
     action_error: Option<AppError>,
+    /// Counts the menu actions. A late failure compares it to see if a newer action came after it.
+    actions: u64,
 }
 
 /// Holds one `Preset::id` as a JSON string, in the app config directory. On macOS that is
@@ -169,21 +171,22 @@ fn open_dashboard(app: &AppHandle) -> Result<(), AppError> {
 }
 
 /// Reports a failed `osascript` run. It waits on its own thread, so the menu keeps working.
+/// A failure after a newer menu action goes only to the log.
 fn wait_for_script(app: AppHandle, mut child: Child) {
-    std::thread::spawn(move || match child.wait() {
-        Ok(status) if status.success() => {}
-        Ok(status) => fail(
-            &app,
-            AppError::DashboardExit {
-                cause: status.to_string(),
-            },
-        ),
-        Err(e) => fail(
-            &app,
-            AppError::DashboardExit {
-                cause: e.to_string(),
-            },
-        ),
+    let action = shared(&app).actions;
+    std::thread::spawn(move || {
+        let cause = match child.wait() {
+            Ok(status) if status.success() => return,
+            Ok(status) => status.to_string(),
+            Err(e) => e.to_string(),
+        };
+        let e = AppError::DashboardExit { cause };
+        log::error(&e);
+        update(&app, |s| {
+            if s.actions == action {
+                s.action_error = Some(e);
+            }
+        });
     });
 }
 
@@ -204,7 +207,11 @@ fn restart_app() {
 
 fn on_menu(app: &AppHandle, id: &str) {
     // A new action clears the last failure. A failing action sets it again.
-    shared(app).action_error = None;
+    {
+        let mut g = shared(app);
+        g.action_error = None;
+        g.actions += 1;
+    }
     match run_action(app, id) {
         Ok(()) => update(app, |_| ()),
         Err(e) => fail(app, e),
@@ -260,6 +267,7 @@ fn setup(app: &mut tauri::App) {
         full_drain: 0,
         note: String::new(),
         action_error: None,
+        actions: 0,
     }));
     bar::start(handle.clone(), on_menu, show_error);
     update(&handle, |_| ());

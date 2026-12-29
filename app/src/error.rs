@@ -67,9 +67,9 @@ impl fmt::Display for AppError {
             Self::EncodePreset { .. } => "cannot encode the view",
             Self::OpenDashboard { .. } => "cannot open the dashboard",
             Self::DashboardExit { .. } => "the dashboard script failed",
-            Self::LoginRead { .. } => "cannot read launch at login",
-            Self::LoginSet { enable: true, .. } => "cannot turn launch at login on",
-            Self::LoginSet { enable: false, .. } => "cannot turn launch at login off",
+            Self::LoginRead { .. } => "cannot read Launch at Login",
+            Self::LoginSet { enable: true, .. } => "cannot turn Launch at Login on",
+            Self::LoginSet { enable: false, .. } => "cannot turn Launch at Login off",
             Self::SmcOpen { .. } => "cannot open the SMC sensors",
             Self::Sample { .. } => "cannot read the power",
             Self::Restart { .. } => "cannot restart the app, keeping the old process",
@@ -210,21 +210,21 @@ mod tests {
             ),
             (
                 AppError::LoginRead { cause: "x".into() },
-                "cannot read launch at login",
+                "cannot read Launch at Login",
             ),
             (
                 AppError::LoginSet {
                     enable: true,
                     cause: "x".into(),
                 },
-                "cannot turn launch at login on",
+                "cannot turn Launch at Login on",
             ),
             (
                 AppError::LoginSet {
                     enable: false,
                     cause: "x".into(),
                 },
-                "cannot turn launch at login off",
+                "cannot turn Launch at Login off",
             ),
             (
                 AppError::SmcOpen { cause: "x".into() },
@@ -292,11 +292,11 @@ mod tests {
         assert_eq!(menu_text(&[]), "");
         assert_eq!(
             menu_text(&[&read]),
-            "cannot read launch at login [LOGIN_READ]\nTry again, or read wattop.log.\nNo electrons were harmed."
+            "cannot read Launch at Login [LOGIN_READ]\nTry again, or read wattop.log.\nNo electrons were harmed."
         );
         assert_eq!(
             menu_text(&[&read, &panic]),
-            "cannot read launch at login [LOGIN_READ]\nLaunch at Login stopped with an internal error [MENU_PANIC]\nTry again, or read wattop.log.\nNo electrons were harmed."
+            "cannot read Launch at Login [LOGIN_READ]\nLaunch at Login stopped with an internal error [MENU_PANIC]\nTry again, or read wattop.log.\nNo electrons were harmed."
         );
     }
 
