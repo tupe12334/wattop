@@ -1,8 +1,9 @@
 //! Menu-bar app: shows live power stats in the macOS menu bar.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::os::unix::process::CommandExt;
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -10,6 +11,7 @@ use wattop::{smc, telemetry::Sample};
 
 mod bar;
 mod cli_link;
+mod watchdog;
 mod widget;
 
 use bar::{Preset, View};
@@ -75,7 +77,7 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
 
 /// Runs the bundled TUI in iTerm2 when present, else `wattop` from PATH in Terminal.
 fn open_dashboard() {
-    let _ = match cli_link::bundled_cli() {
+    let spawned = match cli_link::bundled_cli() {
         Some(p) => {
             let cmd = p
                 .display()
@@ -90,6 +92,25 @@ fn open_dashboard() {
             .args(["-e", r#"tell application "Terminal" to do script "wattop""#])
             .spawn(),
     };
+    // Reap the child on a thread, so that it does not stay defunct.
+    if let Ok(mut child) = spawned {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+}
+
+/// Starts a new copy of the app, then the caller exits. Keeps the old process if the start fails.
+fn restart_app() {
+    eprintln!("wattop: the sampler loop stalled for 60 s, restarting");
+    let started = std::env::current_exe().and_then(|exe| {
+        // A new process group keeps launchd from killing the new copy with the old job.
+        Command::new(exe).process_group(0).spawn()
+    });
+    match started {
+        Ok(_) => std::process::exit(1),
+        Err(e) => eprintln!("wattop: cannot restart the app, keeping the old process: {e}"),
+    }
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
@@ -131,6 +152,7 @@ fn setup(app: &mut tauri::App) {
 
     // Same sampling as the TUI: the SMC is opened once and read every tick.
     let smc = smc::Smc::open().ok();
+    let (tick_tx, tick_rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut widget = widget::Reloader::default();
         loop {
@@ -141,8 +163,13 @@ fn setup(app: &mut tauri::App) {
                 .map(|s| (s.plugged_in, !s.port_out.is_empty()));
             update(&handle, |s| s.last = Some(r));
             widget.tick(port);
+            // Fails once the watchdog has returned. The loop must keep running anyway.
+            let _ = tick_tx.send(());
             std::thread::sleep(Duration::from_secs(1));
         }
+    });
+    std::thread::spawn(move || {
+        watchdog::watch(tick_rx, Duration::from_secs(60), restart_app);
     });
 }
 

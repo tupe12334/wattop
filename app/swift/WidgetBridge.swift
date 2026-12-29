@@ -5,8 +5,9 @@
 import AppKit
 import CoreGraphics
 import WidgetKit
+import os
 
-// Rust calls both functions from its sampling thread, which has no autorelease pool that
+// Rust calls these functions from its sampling thread, which has no autorelease pool that
 // drains. Each one runs in its own pool, or the objects AppKit and the window list
 // autorelease would pile up on every sample.
 
@@ -21,21 +22,40 @@ public func wattopWidgetReload() {
     }
 }
 
-/// True when the user can see a desktop widget: one is on the current Space and no window
-/// covers all of it. False when the display sleeps or the screen is locked.
+private let log = OSLog(subsystem: "io.github.tupe12334.wattop", category: "widget")
+
+/// Writes one error to the macOS log. `code` is a fixed code to search for.
+@_cdecl("wattop_log_error")
+public func wattopLogError(_ code: UnsafePointer<CChar>, _ message: UnsafePointer<CChar>) {
+    autoreleasepool {
+        os_log(
+            "code=%{public}@ message=%{public}@", log: log, type: .error,
+            String(cString: code) as NSString, String(cString: message) as NSString)
+    }
+}
+
+/// Sets `visible` to true when the user can see a desktop widget: one is on the current Space
+/// and no window covers all of it. Sets it to false when none is visible, including when the
+/// display sleeps or the screen is locked. Returns false, and leaves `visible` as it is, when
+/// the window list could not be read.
 /// The window list gives no widget names without the Screen Recording permission, so any
 /// desktop widget counts, not only Power Flow.
 @_cdecl("wattop_widgets_on_screen")
-public func wattopWidgetsOnScreen() -> Bool {
-    autoreleasepool { widgetsOnScreen() }
+public func wattopWidgetsOnScreen(_ visible: UnsafeMutablePointer<Bool>) -> Bool {
+    autoreleasepool { () -> Bool in
+        guard let seen = widgetsOnScreen() else { return false }
+        visible.pointee = seen
+        return true
+    }
 }
 
-private func widgetsOnScreen() -> Bool {
+/// True or false when the window list was read. Nil when it could not be read.
+private func widgetsOnScreen() -> Bool? {
     let session = CGSessionCopyCurrentDictionary() as? [String: Any]
     if session?["CGSSessionScreenIsLocked"] as? Bool == true { return false }
     if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return false }
     let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
-    guard let windows = onScreen as? [[String: Any]] else { return false }
+    guard let windows = onScreen as? [[String: Any]] else { return nil }
 
     // The list runs front to back. App windows seen so far can cover what comes after them.
     var covers: [CGRect] = []

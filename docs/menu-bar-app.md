@@ -53,6 +53,10 @@ See `open_dashboard()` in [app/src/main.rs](../app/src/main.rs).
 
 The app bundles the **Power Flow** desktop widget. The app also tells macOS when to reload it. See [Desktop widget](widget.md#when-the-widget-reloads).
 
+## Watchdog
+
+If the sampling loop sends no tick for 60 seconds, the app starts a new copy of itself and exits. See `restart_app()` in [app/src/main.rs](../app/src/main.rs).
+
 ## Quit
 
 The **Quit Wattop** item calls `app.exit(0)`. The app keeps running when no window exists. It uses the accessory activation policy, so it has no Dock icon.

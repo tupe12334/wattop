@@ -1,6 +1,6 @@
 [package]
 name = "wattop"
-version = "0.6.3"
+version = "0.6.6"
 edition = "2024"
 description = "Hybrid-car style terminal power dashboard for macOS laptops: live watts, charger port and battery flow"
 license = "MIT"
@@ -15,9 +15,21 @@ exclude = ["app/"]
 default-target = "aarch64-apple-darwin"
 targets = ["aarch64-apple-darwin"]
 
+[lints]
+workspace = true
+
 [workspace]
 members = ["app"]
 resolver = "3"
+
+# Every watt, percentage and flow value in this crate is an f32 or f64 derived
+# from IORegistry keys, SMC reads and pmset output. Comparing two of those with
+# `==` can take the wrong branch after one bit of rounding. Deny `==` and `!=`
+# between floats so new code reaches for a tolerance or a range check, or for
+# `to_bits()` when exact bit equality is the intent. The lint exempts comparisons
+# against zero and functions whose names contain `eq`.
+[workspace.lints.clippy]
+float_cmp = "deny"
 
 [dependencies]
 anyhow = "1.0.104"

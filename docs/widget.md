@@ -92,14 +92,20 @@ killall chronod
 
 A widget cannot animate. macOS draws it from a saved picture of each reading. A widget also gets no event when it comes on screen. So the menu-bar app decides when the widget reloads.
 
-The app looks at the window list once per second. It asks WidgetKit for a reload only while the user can see a desktop widget:
+The app checks the window list often while a desktop widget shows, and less often while none does. It asks WidgetKit for a reload only while the user can see a desktop widget:
 
-- It reloads when a desktop widget has been on screen for about one second. That is when the user shows the desktop, moves the window that covered it, changes Space, unlocks the screen or wakes the display. A swipe between Spaces shows the desktop for a moment. That does not count.
+- It reloads when a desktop widget settles on screen. The first reload can come a few seconds after the widget shows. This happens when the user shows the desktop, moves the window that covered it, changes Space, unlocks the screen or wakes the display. A swipe between Spaces shows the desktop for a moment. That does not count.
 - It reloads every 20 seconds while a widget stays on screen. The IORegistry watts change about that often.
 - It reloads at once when a charger is plugged in or unplugged, or when a port starts or stops to power a device, while a widget is on screen.
 - It never reloads while every desktop widget is hidden, the screen is locked or the display sleeps.
 
 The window list gives no widget names without the Screen Recording permission. So any desktop widget counts, not only Power Flow. A widget in Notification Center does not count.
+
+When macOS gives no window list, the app writes one error to the macOS log, and it tries again on the next sample. To read it:
+
+```sh
+log show --last 1h --predicate 'subsystem == "io.github.tupe12334.wattop"'
+```
 
 The rule is `due()` in [app/src/widget.rs](../app/src/widget.rs). The window check and the WidgetKit call are in [app/swift/WidgetBridge.swift](../app/swift/WidgetBridge.swift). WidgetKit has no C API, so [app/build.rs](../app/build.rs) compiles that Swift file and links it into the app.
 
@@ -117,7 +123,7 @@ See [widget/Sources/PowerSample.swift](../widget/Sources/PowerSample.swift). It 
 
 ## Build
 
-The build needs the Xcode command line tools. It does not need an Xcode project.
+The build needs the Xcode command line tools. It does not need an Xcode project. The widget builds for Apple Silicon (arm64) only, like the menu-bar app.
 
 ```sh
 ./widget/build.sh

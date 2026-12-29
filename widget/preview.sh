@@ -6,6 +6,14 @@
 set -eu
 cd "$(dirname "$0")"
 
+# Every failure names this run, as in build.sh.
+RUN=$(date -u +%Y%m%dT%H%M%SZ)-$$
+on_exit() {
+  code=$?
+  [ "$code" -eq 0 ] || echo "widget/preview.sh [run $RUN]: stopped with exit code $code. Read the output above for the cause." >&2
+}
+trap on_exit EXIT
+
 mkdir -p build
 xcrun swiftc -O -parse-as-library -target arm64-apple-macos14.0 \
     Sources/PowerSample.swift Sources/PowerPresentation.swift Sources/Views.swift \

@@ -15,7 +15,7 @@ struct Loop {
 
     func point(_ degrees: Double) -> CGPoint {
         let angle = degrees * .pi / 180
-        return CGPoint(x: centre.x + radius * cos(angle), y: centre.y - radius * sin(angle))
+        return CGPoint(x: centre.x + radius * cos(CGFloat(angle)), y: centre.y - radius * sin(angle))
     }
 
     /// The arc of a leg between its two stations, as a path. It stops short of each station
