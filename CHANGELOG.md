@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/tupe12334/wattop/compare/wattop-v0.6.6...wattop-v0.7.0) (2026-12-29)
+
+
+### Features
+
+* **app:** add one error type and a leveled logger to the menu-bar app ([#52](https://github.com/tupe12334/wattop/issues/52)) ([b659c8a](https://github.com/tupe12334/wattop/commit/b659c8a1171ac52a20ffc8ec46551780a1140327))
+
 ## [0.6.6](https://github.com/tupe12334/wattop/compare/wattop-v0.6.5...wattop-v0.6.6) (2026-12-28)
 
 
