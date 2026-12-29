@@ -23,7 +23,7 @@ Both front ends call one function, `wattop::sample()`. See [src/lib.rs](../src/l
 
 - The terminal dashboard samples once per second. It redraws every 200 ms so the flow animation moves. See [src/main.rs](../src/main.rs).
 - The menu-bar app samples once per second on a background thread. See [app/src/main.rs](../app/src/main.rs).
-- The SMC connection opens once at start. If it fails, wattop uses IORegistry values only. The terminal dashboard says so when it exits. Set `WATTOP_DEBUG=1` to see the cause.
+- The SMC connection opens once at start. If it fails, wattop uses IORegistry values only. The terminal dashboard shows a notice while it runs and when it exits. A Mac with no SMC gives no notice. Run `WATTOP_DEBUG=1 wattop` to see the cause.
 
 ```mermaid
 flowchart LR

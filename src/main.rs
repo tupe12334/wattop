@@ -6,7 +6,7 @@ use dashboard::{battery, flow, silhouette};
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode};
 use ratatui::{
-    Frame,
+    DefaultTerminal, Frame,
     layout::{Constraint, Layout, Rect},
     style::{Color, Style, Stylize},
     symbols::Marker,
@@ -16,11 +16,12 @@ use ratatui::{
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 use sysinfo::{ProcessesToUpdate, System};
-use wattop::{smc, telemetry::Sample};
+use wattop::{error::Error, smc, telemetry::Sample};
 
 const HISTORY: usize = 300; // 5 minutes at 1 Hz
 const TICK: Duration = Duration::from_secs(1); // data refresh
 const FRAME: Duration = Duration::from_millis(200); // redraw, drives flow animation
+const INSTALL_HINT: &str = " menu-bar app not installed · run: wattop install-app ";
 
 struct App {
     history: VecDeque<Sample>,
@@ -30,8 +31,8 @@ struct App {
     smc: Option<smc::Smc>,
     /// Port positions for this Mac model, None when unverified.
     ports: Option<&'static [silhouette::PortPos]>,
-    /// Show the install hint in the chart footer when the menu-bar app is missing.
-    app_hint: bool,
+    /// Chart footer hint: live power is off, else the menu-bar app is missing.
+    hint: Option<String>,
 }
 
 impl App {
@@ -47,70 +48,58 @@ impl App {
     }
 }
 
-/// The exit message for a failed SMC open. A missing SMC gives none: ioreg values are the normal fallback there.
-fn power_notice(e: &anyhow::Error, debug: bool) -> Option<String> {
-    use wattop::error::Error;
-    if matches!(e.downcast_ref(), Some(Error::SmcNotFound)) {
-        return None;
-    }
-    let mut text = String::from(
-        "wattop: live power was off, because macOS did not open the power sensor. \
-         The watts came from the battery data, which updates about every 20 seconds. ",
-    );
-    if debug {
-        text.push_str(&format!("Cause: {e:#}"));
-    } else {
-        text.push_str("Run `WATTOP_DEBUG=1 wattop` to see the cause.");
-    }
-    Some(text)
-}
-
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if !args.is_empty() {
         std::process::exit(install_app::dispatch(&args));
     }
-    let (smc, notice) = match smc::Smc::open() {
+    let sys = System::new()?;
+    let (smc, smc_error) = match smc::Smc::open() {
         Ok(s) => (Some(s), None),
-        Err(e) => {
-            let debug = std::env::var_os("WATTOP_DEBUG").is_some();
-            (None, power_notice(&e, debug))
-        }
+        Err(e) => (None, Some(e)),
     };
+    let install_hint = || (!install_app::app_installed()).then(|| INSTALL_HINT.to_string());
     let mut app = App {
         history: VecDeque::new(),
         last: Err("loading".into()),
-        sys: System::new()?,
+        sys,
         smc,
         ports: silhouette::layout(&silhouette::model()),
-        app_hint: !install_app::app_installed(),
+        hint: smc_error
+            .as_ref()
+            .and_then(Error::power_hint)
+            .or_else(install_hint),
     };
     app.tick();
     let mut terminal = ratatui::init();
+    let res = run(&mut terminal, &mut app);
+    ratatui::restore();
+    // The dashboard hides stderr while it runs.
+    let debug = std::env::var_os("WATTOP_DEBUG").is_some();
+    if let Some(text) = smc_error.and_then(|e| e.power_notice(debug)) {
+        eprintln!("{text}");
+    }
+    res
+}
+
+/// Refreshes and redraws until the user quits.
+fn run(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     let mut next = Instant::now() + TICK;
     let mut frame: u64 = 0;
-    let res = loop {
+    loop {
         if Instant::now() >= next {
             app.tick();
             next = Instant::now() + TICK;
         }
-        if let Err(e) = terminal.draw(|f| draw(f, &app, frame)) {
-            break Err(e.into());
-        }
+        terminal.draw(|f| draw(f, app, frame))?;
         frame = frame.wrapping_add(1);
         if event::poll(FRAME)?
             && let Event::Key(k) = event::read()?
             && matches!(k.code, KeyCode::Char('q') | KeyCode::Esc)
         {
-            break Ok(());
+            return Ok(());
         }
-    };
-    ratatui::restore();
-    // The dashboard hides stderr while it runs.
-    if let Some(text) = notice {
-        eprintln!("{text}");
     }
-    res
 }
 
 fn panel(title: &str) -> Block<'_> {
@@ -162,7 +151,7 @@ fn draw(f: &mut Frame, app: &App, frame: u64) {
         }
         Err(e) => f.render_widget(Paragraph::new(e.as_str()).red().block(panel("wattop")), top),
     }
-    draw_chart(f, chart, &app.history, app.app_hint);
+    draw_chart(f, chart, &app.history, app.hint.as_deref());
     if procs_h > 0 {
         draw_procs(f, procs, &app.sys);
     }
@@ -320,7 +309,7 @@ fn draw_status(
     );
 }
 
-fn draw_chart(f: &mut Frame, area: Rect, h: &VecDeque<Sample>, app_hint: bool) {
+fn draw_chart(f: &mut Frame, area: Rect, h: &VecDeque<Sample>, hint: Option<&str>) {
     // Right-align: the newest sample sits at the right edge.
     let x0 = HISTORY.saturating_sub(h.len());
     let series = |pick: fn(&Sample) -> f64| -> Vec<(f64, f64)> {
@@ -393,13 +382,9 @@ fn draw_chart(f: &mut Frame, area: Rect, h: &VecDeque<Sample>, app_hint: bool) {
             " q to quit ",
             Style::new().fg(Color::DarkGray),
         ));
-    let block = if app_hint {
+    let block = if let Some(hint) = hint {
         block.title_bottom(
-            Line::from(Span::styled(
-                " menu-bar app not installed · run: wattop install-app ",
-                Style::new().fg(Color::DarkGray),
-            ))
-            .right_aligned(),
+            Line::from(Span::styled(hint, Style::new().fg(Color::DarkGray))).right_aligned(),
         )
     } else {
         block
@@ -470,7 +455,22 @@ fn draw_procs(f: &mut Frame, area: Rect, sys: &System) {
 
 #[cfg(test)]
 mod tests {
-    use super::heights;
+    use super::{draw_chart, heights};
+    use ratatui::{Terminal, backend::TestBackend};
+    use std::collections::VecDeque;
+    use wattop::error::Error;
+
+    #[test]
+    fn failed_smc_shows_in_the_chart_footer() {
+        let hint = Error::SmcMatch.power_hint().unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(80, 8)).unwrap();
+        terminal
+            .draw(|f| draw_chart(f, f.area(), &VecDeque::new(), Some(&hint)))
+            .unwrap();
+        let cells = &terminal.backend().buffer().content;
+        let text: String = cells.iter().map(|c| c.symbol()).collect();
+        assert!(text.contains(&hint) && text.contains(" q to quit "));
+    }
 
     #[test]
     fn flow_takes_bus_rows_when_room_else_two_lines() {
@@ -480,19 +480,5 @@ mod tests {
         assert!(heights(24)[2] >= 8);
         assert_eq!(heights(60)[0], 12);
         assert_eq!(heights(60).iter().sum::<u16>(), 60);
-    }
-}
-
-#[cfg(test)]
-mod power_notice_tests {
-    use super::power_notice;
-    use wattop::error::Error;
-
-    #[test]
-    fn plain_text_hides_the_code_until_debug() {
-        assert_eq!(power_notice(&Error::SmcNotFound.into(), true), None);
-        let open = Error::SmcOpen("failed: 0x1".into()).into();
-        assert!(!power_notice(&open, false).unwrap().contains("0x1"));
-        assert!(power_notice(&open, true).unwrap().contains("0x1"));
     }
 }
