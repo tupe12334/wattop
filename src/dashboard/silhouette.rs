@@ -1,6 +1,7 @@
 //! Open-laptop outline, seen from the front, that shows which physical port the charger uses.
 
-use crate::{flow, panel};
+use super::flow;
+use crate::panel;
 use ratatui::{
     Frame,
     layout::Rect,
