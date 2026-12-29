@@ -32,12 +32,33 @@ fn write(text: &str) {
     }
 }
 
+const MAX_LOG_BYTES: u64 = 1024 * 1024;
+
 fn append(path: &Path, text: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
+    rotate_if_large(path, MAX_LOG_BYTES);
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
-    writeln!(file, "{text}")
+    // One write call, so lines from two threads do not interleave.
+    file.write_all(format!("{text}\n").as_bytes())
+}
+
+/// Moves `path` aside to `<name>.1` when it is at least `limit` bytes. A missing file stays.
+fn rotate_if_large(path: &Path, limit: u64) {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return;
+    };
+    if meta.len() < limit {
+        return;
+    }
+    let Some(name) = path.file_name() else {
+        return;
+    };
+    let mut old = name.to_os_string();
+    old.push(".1");
+    // The log must not stop the app, so a failed rename is dropped here.
+    let _ = std::fs::rename(path, path.with_file_name(old));
 }
 
 /// Logs `e` at error level, unless `seen` holds the same line from the last call. A repeat of
@@ -91,7 +112,7 @@ mod tests {
     fn line_without_fields_ends_at_the_message() {
         assert_eq!(
             line("warn", &AppError::NoHome),
-            r#"level=warn app=wattop code=NO_HOME msg="HOME is not set""#
+            r#"level=warn app=wattop code=NO_HOME msg="your home folder is not set""#
         );
     }
 
@@ -103,6 +124,28 @@ mod tests {
         append(&path, "second").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "first\nsecond\n");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rotate_moves_a_large_file_aside() {
+        let dir = std::env::temp_dir().join(format!("wattop-rotate-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("wattop.log");
+        std::fs::write(&path, "0123456789abcdef").unwrap();
+        rotate_if_large(&path, 10);
+        assert!(!path.exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("wattop.log.1")).unwrap(),
+            "0123456789abcdef"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rotate_ignores_a_missing_file() {
+        let dir = std::env::temp_dir().join(format!("wattop-missing-test-{}", std::process::id()));
+        rotate_if_large(&dir.join("wattop.log"), 10);
+        assert!(!dir.exists());
     }
 
     #[test]
