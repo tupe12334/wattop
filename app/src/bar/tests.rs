@@ -99,10 +99,14 @@ fn full_battery_shows_weak_only_after_a_steady_drain() {
         for _ in 1..STEADY_DRAIN {
             run = full_drain(run, &full(-1.5));
         }
-        assert_eq!(view_after(run, full(-1.5)).state, State::Full);
+        let v = view_after(run, full(-1.5));
+        assert_eq!(v.state, State::Full);
+        assert_eq!((v.time.as_str(), v.net.as_str()), ("Full", "0 W"));
         assert_eq!(full_drain(run, &full(0.4)), 0);
         run = full_drain(run, &full(-1.5));
-        assert_eq!(view_after(run, full(-1.5)).state, State::Weak);
+        let v = view_after(run, full(-1.5));
+        assert_eq!(v.state, State::Weak);
+        assert_eq!((v.time.as_str(), v.net.as_str()), (NONE, "−2 W"));
     }
 }
 
@@ -112,6 +116,24 @@ fn a_panic_in_a_menu_action_is_caught() {
     let err = catch_panic("login", || panic!("boom")).unwrap();
     assert!(
         matches!(err, AppError::MenuPanic { action, cause } if action == "login" && cause == "boom")
+    );
+}
+
+#[test]
+fn voiceover_reads_the_error_and_the_note() {
+    let v = View::new(
+        Some(&Ok(charging())),
+        0,
+        Preset::default(),
+        false,
+        "Cannot save the view\n[SAVE_PRESET]",
+        "Log: wattop.log",
+    );
+    assert!(
+        v.spoken
+            .ends_with("Cannot save the view [SAVE_PRESET] Log: wattop.log"),
+        "{}",
+        v.spoken
     );
 }
 

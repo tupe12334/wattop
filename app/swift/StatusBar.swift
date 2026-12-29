@@ -30,6 +30,7 @@ private typealias Action = @convention(c) (UnsafePointer<CChar>) -> Void
 /// Adds the item to the menu bar. `presets` is a JSON list of `[id, label]`.
 /// Call once, on the main thread.
 @_cdecl("wattop_bar_start")
+@MainActor
 public func wattopBarStart(
     _ presets: UnsafePointer<CChar>, _ action: @escaping @convention(c) (UnsafePointer<CChar>) -> Void
 ) {
@@ -43,7 +44,7 @@ public func wattopBarUpdate(_ json: UnsafePointer<CChar>) {
     // The sampling thread has no autorelease pool that drains.
     autoreleasepool {
         guard let view = decode(BarView.self, json, "bar view") else { return }
-        DispatchQueue.main.async { controller?.show(view) }
+        DispatchQueue.main.async { MainActor.assumeIsolated { controller?.show(view) } }
     }
 }
 
@@ -58,9 +59,9 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: UnsafePointer<CChar>, 
     }
 }
 
-private var controller: StatusBar?
+@MainActor private var controller: StatusBar?
 
-private final class StatusBar: NSObject {
+@MainActor private final class StatusBar: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let summary = SummaryView(frame: NSRect(x: 0, y: 0, width: 330, height: 207))
     private let action: Action

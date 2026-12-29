@@ -313,7 +313,7 @@ fn setup(app: &mut tauri::App) {
             widget.tick(port);
             // Fails once the watchdog has returned. The loop must keep running anyway.
             let _ = tick_tx.send(());
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(bar::SAMPLE_INTERVAL);
         }
     });
     std::thread::spawn(move || {

@@ -29,7 +29,7 @@ Each view keeps one width, so the items next to it do not move. The symbols have
 
 ![Opening the menu and switching between the three views](media/menu.gif)
 
-- **Summary:** the state, the charge and the time at the top. Below it: input, load and Battery Flow watts, the adapter, its port, the temperature and Low Power Mode. The summary updates while the menu is open.
+- **Summary:** the state, the charge and the time at the top. Below it: the Input, Load and Battery Flow columns, then the detail rows: the adapter, its port, the temperature and Low Power Mode. The summary updates while the menu is open.
 - **Open Terminal Dashboard:** opens the terminal dashboard. See [Open the terminal dashboard](#open-the-terminal-dashboard).
 - **Show in Menu Bar:** a submenu with the three views. A check mark shows the current one. The app remembers your choice.
 - **Launch at Login:** a check item. See [Launch at login](#launch-at-login).

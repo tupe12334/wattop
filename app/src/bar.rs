@@ -5,6 +5,7 @@ use crate::log;
 use serde::{Deserialize, Serialize};
 use std::ffi::{CStr, CString, c_char};
 use std::sync::OnceLock;
+use std::time::Duration;
 use tauri::AppHandle;
 use wattop::telemetry::{Motion, Sample};
 
@@ -75,11 +76,16 @@ enum State {
     Unknown,
 }
 
-/// How many samples in a row a full battery must drain before the charger counts as too weak.
-/// The app takes one sample per second, so this is about one minute.
+/// The sampler takes one reading per interval. `main.rs` sleeps for it between readings.
+pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+
+/// How long a full battery must drain on a charger before the charger counts as too weak.
 /// The battery covers short load peaks on a good charger too. Without the SMC, macOS repeats one
 /// peak for about 20 samples.
-const STEADY_DRAIN: u32 = 60;
+const STEADY_DRAIN_TIME: Duration = Duration::from_secs(60);
+
+/// `STEADY_DRAIN_TIME` in samples, for `full_drain`.
+const STEADY_DRAIN: u32 = (STEADY_DRAIN_TIME.as_secs() / SAMPLE_INTERVAL.as_secs()) as u32;
 
 fn is_full(s: &Sample) -> bool {
     s.fully_charged || s.percent >= 100
@@ -180,6 +186,7 @@ impl View {
         };
         let title = state.title();
         let row = |label: &str, value: String| [label.to_string(), value];
+        // The Summary item in docs/menu-bar-app.md names these rows.
         let details = [
             row("Adapter", text(&adapter)),
             row("Port", text(&port)),
@@ -201,6 +208,13 @@ impl View {
             ),
             None => format!("Wattop: {title}, {subtitle}"),
         };
+        // The error and the note are not in the summary above. A newline would split the speech.
+        let spoken = [spoken.as_str(), error, note]
+            .into_iter()
+            .filter(|t| !t.is_empty())
+            .map(|t| t.replace('\n', " "))
+            .collect::<Vec<_>>()
+            .join(" ");
         Self {
             preset,
             state,
