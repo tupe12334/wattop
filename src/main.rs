@@ -73,7 +73,7 @@ fn main() -> Result<()> {
     let res = run(&mut terminal, &mut app);
     ratatui::restore();
     // The dashboard hides stderr while it runs.
-    let debug = std::env::var_os("WATTOP_DEBUG").is_some_and(|v| v == "1");
+    let debug = std::env::var_os("WATTOP_DEBUG").is_some();
     if let Some(e) = smc_error {
         eprintln!("{}", e.power_notice(debug));
     }

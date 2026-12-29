@@ -282,7 +282,15 @@ The menu-bar app shows `cannot read the power` under **No Power Data**. wattop n
 
 ### "no live power"
 
-wattop cannot use the power sensor of the Mac, so it shows only the battery data. Quit wattop and run it again. If the message stays, run the command below and quit. wattop then prints the cause. The codes are in `code()` in [src/error.rs](../src/error.rs).
+wattop cannot use the power sensor of the Mac, so it shows only the battery data. The message has a code:
+
+| Code | Meaning | Next step |
+| --- | --- | --- |
+| `SMC_OPEN` | macOS refused access to the sensor. | Press `q` and run wattop again. |
+| `SMC_NOT_FOUND` | This Mac has no such sensor, for example a virtual machine. | None. wattop cannot show live power here. |
+| `SMC_MATCH` | macOS did not answer the search for the sensor. | Press `q` and run wattop again. |
+
+If the message stays, run the command below and press `q`. wattop then prints the cause.
 
 ```sh
 WATTOP_DEBUG=1 wattop

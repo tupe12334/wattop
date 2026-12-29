@@ -62,18 +62,20 @@ impl Error {
         )
     }
 
-    /// The exit message for a failed SMC open.
+    /// The exit message for a failed SMC open, as one log line in the format of `app/src/log.rs`.
     pub fn power_notice(&self, debug: bool) -> String {
-        let next = if debug {
-            format!("Cause: {self}")
+        let (next, cause) = if debug {
+            ("", format!(" cause={:?}", self.to_string()))
         } else {
-            "Run wattop again. If there is still no live power, run `WATTOP_DEBUG=1 wattop` to see the cause."
-                .to_string()
+            (
+                " To see the cause, run `WATTOP_DEBUG=1 wattop`, then quit.",
+                String::new(),
+            )
         };
         format!(
-            "note: no live power [{}]: wattop cannot use the power sensor. \
+            "level=warn app=wattop code={} msg=\"No live power: wattop cannot use the power sensor. \
              It shows only the battery data, if this Mac has a battery. \
-             No electrons were harmed. {next}",
+             No electrons were harmed.{next}\"{cause}",
             self.code()
         )
     }
@@ -130,12 +132,17 @@ mod tests {
     fn power_texts_show_the_code_and_hide_the_cause_until_debug() {
         let missing = Error::SmcNotFound.power_notice(false);
         // The text must also be true when there is no sensor, so it does not say "open".
-        assert!(missing.contains("[SMC_NOT_FOUND]: wattop cannot use the power sensor."));
+        assert!(missing.starts_with(
+            "level=warn app=wattop code=SMC_NOT_FOUND msg=\"No live power: wattop cannot use the power sensor."
+        ));
         let open = Error::SmcOpen(1);
         assert!(open.power_hint().contains("[SMC_OPEN]"));
         let plain = open.power_notice(false);
-        assert!(plain.contains("[SMC_OPEN]") && !plain.contains("0x1"));
-        assert!(open.power_notice(true).contains("0x1"));
+        assert!(plain.contains(" code=SMC_OPEN ") && !plain.contains("0x1"));
+        assert!(
+            open.power_notice(true)
+                .ends_with(" cause=\"IOServiceOpen(AppleSMC) failed: 0x1\"")
+        );
         assert_eq!(Error::SmcResult(132).for_key("PDTR").code(), "SMC_RESULT");
     }
 }
