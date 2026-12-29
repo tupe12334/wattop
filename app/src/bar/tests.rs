@@ -18,7 +18,11 @@ fn charging() -> Sample {
 }
 
 fn view(s: Sample) -> View {
-    View::new(Some(&Ok(s)), Preset::default(), false, "")
+    view_after(0, s)
+}
+
+fn view_after(drain: u32, s: Sample) -> View {
+    View::new(Some(&Ok(s)), drain, Preset::default(), false, "", "")
 }
 
 #[test]
@@ -67,7 +71,7 @@ fn unplugged_counts_down_to_empty() {
 
 #[test]
 fn full_battery_shows_full_and_no_flow() {
-    for battery_w in [-0.3, 0.0, 0.3, 1.5] {
+    for battery_w in [-20.0, -0.3, 0.0, 0.3, 1.5] {
         let v = view(Sample {
             percent: 100,
             fully_charged: false,
@@ -82,16 +86,23 @@ fn full_battery_shows_full_and_no_flow() {
 }
 
 #[test]
-fn full_battery_on_weak_charger_shows_weak() {
+fn full_battery_shows_weak_only_after_a_steady_drain() {
     for (percent, fully_charged) in [(100, false), (99, true)] {
-        let v = view(Sample {
+        let full = |battery_w| Sample {
             percent,
             fully_charged,
-            battery_w: -1.5,
+            battery_w,
             minutes_left: None,
             ..charging()
-        });
-        assert_eq!(v.state, State::Weak, "at {percent}%");
+        };
+        let mut run = 0;
+        for _ in 1..STEADY_DRAIN {
+            run = full_drain(run, &full(-1.5));
+        }
+        assert_eq!(view_after(run, full(-1.5)).state, State::Full);
+        assert_eq!(full_drain(run, &full(0.4)), 0);
+        run = full_drain(run, &full(-1.5));
+        assert_eq!(view_after(run, full(-1.5)).state, State::Weak);
     }
 }
 
@@ -154,7 +165,7 @@ fn failed_sample_shows_dashes_and_the_short_message() {
         cause: "no battery".into(),
     }
     .to_string());
-    let v = View::new(Some(&failed), Preset::default(), false, "");
+    let v = View::new(Some(&failed), 0, Preset::default(), false, "", "");
     assert_eq!(v.state, State::Unknown);
     assert_eq!(v.percent, None);
     assert_eq!((v.time.as_str(), v.net.as_str()), (NONE, NONE));
@@ -164,7 +175,7 @@ fn failed_sample_shows_dashes_and_the_short_message() {
 
 #[test]
 fn no_sample_yet_is_loading_and_not_an_error() {
-    let v = View::new(None, Preset::default(), false, "");
+    let v = View::new(None, 0, Preset::default(), false, "", "");
     assert_eq!(v.state, State::Loading);
     assert_eq!((v.time.as_str(), v.net.as_str()), (NONE, NONE));
     assert_eq!(

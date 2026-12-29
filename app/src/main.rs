@@ -25,6 +25,8 @@ struct Shared {
     preset: Preset,
     /// `None` until the first sample arrives. An `Err` holds the short message for the menu.
     last: Option<Result<Sample, String>>,
+    /// `bar::full_drain` up to `last`.
+    full_drain: u32,
     /// Result of the last "Install Command-Line Tool" click.
     note: String,
     /// Why the last menu action failed, empty when none did.
@@ -138,13 +140,19 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
     // Send it under the lock, so that two threads cannot show their readings out of order.
     // This cannot deadlock only because `wattop_bar_update` hands the drawing to the main thread
     // and returns. If it ever calls back into `on_menu` before it returns, unlock first.
-    let shown = [&login_error, &g.action_error, &g.note]
+    let error = [login_error.as_str(), &g.action_error]
         .into_iter()
         .filter(|s| !s.is_empty())
-        .cloned()
         .collect::<Vec<_>>()
-        .join(" ");
-    bar::show(&View::new(g.last.as_ref(), g.preset, login, &shown));
+        .join(" · ");
+    bar::show(&View::new(
+        g.last.as_ref(),
+        g.full_drain,
+        g.preset,
+        login,
+        &error,
+        &g.note,
+    ));
 }
 
 /// Runs the bundled TUI in iTerm2 when present, else `wattop` from PATH in Terminal.
@@ -250,6 +258,7 @@ fn setup(app: &mut tauri::App) {
     app.manage(Mutex::new(Shared {
         preset: load_preset(&handle),
         last: None,
+        full_drain: 0,
         note: String::new(),
         action_error: String::new(),
     }));
@@ -290,7 +299,10 @@ fn setup(app: &mut tauri::App) {
                 .as_ref()
                 .ok()
                 .map(|s| (s.plugged_in, !s.port_out.is_empty()));
-            update(&handle, |s| s.last = Some(r));
+            update(&handle, |s| {
+                s.full_drain = r.as_ref().map_or(0, |r| bar::full_drain(s.full_drain, r));
+                s.last = Some(r);
+            });
             widget.tick(port);
             // Fails once the watchdog has returned. The loop must keep running anyway.
             let _ = tick_tx.send(());

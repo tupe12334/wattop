@@ -21,7 +21,7 @@ Pick one of three views in **Show in Menu Bar**. The first is the default.
 Each view keeps one width, so the items next to it do not move. The symbols have one color, and macOS tints them for a light, dark or selected menu bar.
 
 - **Time Remaining** shows the charge, such as `80%`, when the charger is connected but the battery is not charging.
-- A warning symbol means that the charger is too weak: the Mac uses more than it gives, so the battery drains.
+- A warning symbol means that the charger is too weak: the Mac uses more than it gives, so the battery drains. A full battery shows it only after it drains for about a minute, because it also covers short load peaks on a good charger.
 - A `—` means that there is no value yet, such as before macOS has a time estimate.
 - A question mark means that the app cannot read the power. The menu shows a short message. The cause goes to the log file `~/Library/Application Support/io.github.tupe12334.wattop/wattop.log`, also after a Finder or login launch.
 
@@ -36,7 +36,7 @@ Each view keeps one width, so the items next to it do not move. The symbols have
 - **Install Command-Line Tool:** links the bundled `wattop` to `~/.local/bin/wattop`. A line below it then shows the result. See `install()` in [app/src/cli_link.rs](../app/src/cli_link.rs).
 - **Quit Wattop:** quits the app.
 
-A line in the menu tells you when an action fails, or when the app cannot check Launch at Login.
+A line below **Launch at Login** tells you that the app cannot check or change the login item, or that a menu action stopped with an internal error. Other failures go only to the log file.
 
 ## Launch at login
 

@@ -29,7 +29,7 @@ pub enum AppError {
     MenuPanic { action: String, cause: String },
 }
 
-/// Added to the messages the menu shows for a failed login change or a failed click.
+/// Added to the messages the menu shows for a failed login check, a failed login change or a failed click.
 const NEXT_STEP: &str = "; try again, or read wattop.log";
 
 impl fmt::Display for AppError {
@@ -59,7 +59,9 @@ impl fmt::Display for AppError {
             Self::MenuPanic { .. } => "the menu action failed",
         };
         match self {
-            Self::LoginSet { .. } | Self::MenuPanic { .. } => write!(f, "{text}{NEXT_STEP}"),
+            Self::LoginRead { .. } | Self::LoginSet { .. } | Self::MenuPanic { .. } => {
+                write!(f, "{text}{NEXT_STEP}")
+            }
             _ => f.write_str(text),
         }
     }
@@ -160,7 +162,7 @@ mod tests {
             ),
             (
                 AppError::LoginRead { cause: "x".into() },
-                "cannot read launch at login",
+                "cannot read launch at login; try again, or read wattop.log",
             ),
             (
                 AppError::LoginSet {

@@ -19,6 +19,8 @@ private struct BarView: Decodable, Equatable {
     /// The whole reading as one sentence, for VoiceOver and the tooltip.
     let spoken: String
     let login: Bool
+    /// Why the login check or the last menu action failed, empty when neither did.
+    let error: String
     /// Result of the last "Install Command-Line Tool" click, empty before the first one.
     let note: String
 }
@@ -64,6 +66,7 @@ private final class StatusBar: NSObject {
     private let action: Action
     private var presets: [NSMenuItem] = []
     private var login = NSMenuItem()
+    private var error = NSMenuItem()
     private var note = NSMenuItem()
     private var last: BarView?
 
@@ -85,10 +88,9 @@ private final class StatusBar: NSObject {
         show.submenu = choices
         menu.addItem(.separator())
         login = add("Launch at Login", "login", to: menu)
+        error = addLine(to: menu)
         add("Install Command-Line Tool", "install_cli", to: menu)
-        note = menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
-        note.isEnabled = false
-        note.isHidden = true
+        note = addLine(to: menu)
         menu.addItem(.separator())
         add("Quit Wattop", "quit", to: menu)
         item.menu = menu
@@ -101,6 +103,14 @@ private final class StatusBar: NSObject {
         entry.target = self
         entry.representedObject = id
         return entry
+    }
+
+    /// A line of text that is hidden until it has a message.
+    private func addLine(to menu: NSMenu) -> NSMenuItem {
+        let line = menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
+        line.isEnabled = false
+        line.isHidden = true
+        return line
     }
 
     @objc private func clicked(_ sender: NSMenuItem) {
@@ -121,6 +131,8 @@ private final class StatusBar: NSObject {
             preset.state = preset.representedObject as? String == "preset:" + view.preset ? .on : .off
         }
         login.state = view.login ? .on : .off
+        error.title = view.error
+        error.isHidden = view.error.isEmpty
         note.title = view.note
         note.isHidden = view.note.isEmpty
     }

@@ -75,15 +75,34 @@ enum State {
     Unknown,
 }
 
+/// How many samples in a row a full battery must drain before the charger counts as too weak.
+/// The battery covers short load peaks on a good charger too. Without the SMC, macOS repeats one
+/// peak for about 20 samples.
+const STEADY_DRAIN: u32 = 60;
+
+fn is_full(s: &Sample) -> bool {
+    s.fully_charged || s.percent >= 100
+}
+
+/// Counts the samples in a row in which a full battery drains on a charger. `run` is the count
+/// before `s`.
+pub fn full_drain(run: u32, s: &Sample) -> u32 {
+    if s.plugged_in && is_full(s) && s.battery_w.round() < 0.0 {
+        run.saturating_add(1)
+    } else {
+        0
+    }
+}
+
 impl State {
-    fn of(s: &Sample) -> Self {
+    fn of(s: &Sample, full_drain: u32) -> Self {
         // The bar shows whole watts, so a drift below half a watt counts as holding.
         // Without this the warning would flicker while macOS pauses charging.
         let still = s.battery_w.round() == 0.0;
         match s.motion() {
             _ if !s.plugged_in => State::Battery,
-            _ if (s.fully_charged || s.percent >= 100) && s.battery_w.round() < 0.0 => State::Weak,
-            Motion::Holding if s.fully_charged || s.percent >= 100 => State::Full,
+            Motion::Holding if full_drain >= STEADY_DRAIN => State::Weak,
+            Motion::Holding if is_full(s) => State::Full,
             Motion::Holding => State::Holding,
             _ if still => State::Holding,
             Motion::Charging => State::Charging,
@@ -121,23 +140,26 @@ pub struct View {
     details: [[String; 2]; 4],
     spoken: String,
     login: bool,
+    error: String,
     note: String,
 }
 
 const NONE: &str = "—";
 
 impl View {
-    /// `last` is the latest reading, `None` before the first one.
+    /// `last` is the latest reading, `None` before the first one. `drain` is its `full_drain`.
     pub fn new(
         last: Option<&Result<Sample, String>>,
+        drain: u32,
         preset: Preset,
         login: bool,
+        error: &str,
         note: &str,
     ) -> Self {
         let s = last.and_then(|r| r.as_ref().ok());
         let text = |f: &dyn Fn(&Sample) -> String| s.map_or(NONE.to_string(), f);
         let state = match last {
-            Some(Ok(s)) => State::of(s),
+            Some(Ok(s)) => State::of(s, drain),
             Some(Err(_)) => State::Unknown,
             None => State::Loading,
         };
@@ -197,6 +219,7 @@ impl View {
             charge,
             spoken,
             login,
+            error: error.into(),
             note: note.into(),
         }
     }
