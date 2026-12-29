@@ -131,7 +131,10 @@ private final class StatusBar: NSObject {
             preset.state = preset.representedObject as? String == "preset:" + view.preset ? .on : .off
         }
         login.state = view.login ? .on : .off
-        error.title = view.error
+        // Only an attributed title keeps the line breaks.
+        error.attributedTitle = NSAttributedString(
+            string: view.error,
+            attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.secondaryLabelColor])
         error.isHidden = view.error.isEmpty
         note.title = view.note
         note.isHidden = view.note.isEmpty

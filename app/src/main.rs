@@ -4,7 +4,7 @@
 use std::io::ErrorKind;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
-use std::sync::{Mutex, mpsc};
+use std::sync::{Mutex, MutexGuard, mpsc};
 use std::time::Duration;
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -29,8 +29,8 @@ struct Shared {
     full_drain: u32,
     /// Result of the last "Install Command-Line Tool" click.
     note: String,
-    /// Why the last menu action failed, empty when none did.
-    action_error: String,
+    /// Why the last menu action failed.
+    action_error: Option<AppError>,
 }
 
 /// Holds one `Preset::id` as a JSON string, in the app config directory. On macOS that is
@@ -75,38 +75,25 @@ fn load_preset(app: &AppHandle) -> Preset {
     }
 }
 
-fn save_preset(app: &AppHandle, preset: Preset) {
-    let dir = match app.path().app_config_dir() {
-        Ok(dir) => dir,
-        Err(e) => {
-            log::error(&AppError::ConfigDir {
-                cause: e.to_string(),
-            });
-            return;
-        }
-    };
-    // A failed save would quietly bring back the default view at the next launch, so log why.
-    if let Err(e) = std::fs::create_dir_all(&dir) {
-        log::error(&AppError::CreateDir {
-            path: dir,
+fn save_preset(app: &AppHandle, preset: Preset) -> Result<(), AppError> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| AppError::ConfigDir {
             cause: e.to_string(),
-        });
-        return;
-    }
+        })?;
+    std::fs::create_dir_all(&dir).map_err(|e| AppError::CreateDir {
+        path: dir.clone(),
+        cause: e.to_string(),
+    })?;
+    let json = serde_json::to_string(&preset).map_err(|e| AppError::EncodePreset {
+        cause: e.to_string(),
+    })?;
     let path = dir.join(PRESET_FILE);
-    match serde_json::to_string(&preset) {
-        Ok(json) => {
-            if let Err(e) = std::fs::write(&path, json) {
-                log::error(&AppError::SavePreset {
-                    path,
-                    cause: e.to_string(),
-                });
-            }
-        }
-        Err(e) => log::error(&AppError::EncodePreset {
-            cause: e.to_string(),
-        }),
-    }
+    std::fs::write(&path, json).map_err(|e| AppError::SavePreset {
+        path,
+        cause: e.to_string(),
+    })
 }
 
 /// Whether launch at login is on. A failed check logs once until it works.
@@ -127,36 +114,38 @@ fn login_on(app: &AppHandle) -> Result<bool, AppError> {
     }
 }
 
+fn shared(app: &AppHandle) -> MutexGuard<'_, Shared> {
+    app.state::<Mutex<Shared>>()
+        .inner()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
 /// Changes the shared state, then shows it.
 fn update(app: &AppHandle, change: impl FnOnce(&mut Shared)) {
     // The menu shows a failed check until a check works, with the item off.
     let (login, login_error) = match login_on(app) {
-        Ok(on) => (on, String::new()),
-        Err(e) => (false, e.to_string()),
+        Ok(on) => (on, None),
+        Err(e) => (false, Some(e)),
     };
-    let state = app.state::<Mutex<Shared>>();
-    let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut g = shared(app);
     change(&mut g);
     // Send it under the lock, so that two threads cannot show their readings out of order.
     // This cannot deadlock only because `wattop_bar_update` hands the drawing to the main thread
     // and returns. If it ever calls back into `on_menu` before it returns, unlock first.
-    let error = [login_error.as_str(), &g.action_error]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
+    let errors: Vec<&AppError> = login_error.iter().chain(&g.action_error).collect();
     bar::show(&View::new(
         g.last.as_ref(),
         g.full_drain,
         g.preset,
         login,
-        &error,
+        &error::menu_text(&errors),
         &g.note,
     ));
 }
 
 /// Runs the bundled TUI in iTerm2 when present, else `wattop` from PATH in Terminal.
-fn open_dashboard() {
+fn open_dashboard(app: &AppHandle) -> Result<(), AppError> {
     let spawned = match cli_link::bundled_cli() {
         Some(p) => {
             let cmd = p
@@ -172,24 +161,29 @@ fn open_dashboard() {
             .args(["-e", r#"tell application "Terminal" to do script "wattop""#])
             .spawn(),
     };
-    match spawned {
-        Ok(child) => wait_for_script(child),
-        Err(e) => log::error(&AppError::OpenDashboard {
-            cause: e.to_string(),
-        }),
-    }
+    let child = spawned.map_err(|e| AppError::OpenDashboard {
+        cause: e.to_string(),
+    })?;
+    wait_for_script(app.clone(), child);
+    Ok(())
 }
 
-/// Logs a failed `osascript` run. It waits on its own thread, so the menu keeps working.
-fn wait_for_script(mut child: Child) {
+/// Reports a failed `osascript` run. It waits on its own thread, so the menu keeps working.
+fn wait_for_script(app: AppHandle, mut child: Child) {
     std::thread::spawn(move || match child.wait() {
         Ok(status) if status.success() => {}
-        Ok(status) => log::error(&AppError::DashboardExit {
-            cause: status.to_string(),
-        }),
-        Err(e) => log::error(&AppError::DashboardExit {
-            cause: e.to_string(),
-        }),
+        Ok(status) => fail(
+            &app,
+            AppError::DashboardExit {
+                cause: status.to_string(),
+            },
+        ),
+        Err(e) => fail(
+            &app,
+            AppError::DashboardExit {
+                cause: e.to_string(),
+            },
+        ),
     });
 }
 
@@ -210,43 +204,48 @@ fn restart_app() {
 
 fn on_menu(app: &AppHandle, id: &str) {
     // A new action clears the last failure. A failing action sets it again.
-    update(app, |s| s.action_error.clear());
+    shared(app).action_error = None;
+    match run_action(app, id) {
+        Ok(()) => update(app, |_| ()),
+        Err(e) => fail(app, e),
+    }
+}
+
+fn run_action(app: &AppHandle, id: &str) -> Result<(), AppError> {
     if let Some(preset) = id.strip_prefix("preset:").and_then(Preset::from_id) {
-        save_preset(app, preset);
-        update(app, |s| s.preset = preset);
-        return;
+        // The view changes even when the save fails. The menu then says that it is not saved.
+        shared(app).preset = preset;
+        return save_preset(app, preset);
     }
     match id {
         "login" => {
             let al = app.autolaunch();
             let enable = !matches!(login_on(app), Ok(true));
             let result = if enable { al.enable() } else { al.disable() };
-            let failure = result.err().map(|e| AppError::LoginSet {
+            return result.map_err(|e| AppError::LoginSet {
                 enable,
                 cause: e.to_string(),
             });
-            if let Some(err) = &failure {
-                log::error(err);
-            }
-            update(app, |s| {
-                if let Some(err) = &failure {
-                    s.action_error = err.to_string();
-                }
-            });
         }
-        "open" => open_dashboard(),
+        "open" => return open_dashboard(app),
         "install_cli" => {
             let note = cli_link::install();
-            update(app, |s| s.note = note);
+            shared(app).note = note;
         }
         "quit" => app.exit(0),
         _ => {}
     }
+    Ok(())
 }
 
-/// Shows a menu action that panicked, so the user sees that it failed.
-fn show_menu_panic(app: &AppHandle, msg: String) {
-    update(app, |s| s.action_error = msg);
+/// Logs a failed menu action and shows it in the menu.
+fn fail(app: &AppHandle, e: AppError) {
+    log::error(&e);
+    show_error(app, e);
+}
+
+fn show_error(app: &AppHandle, e: AppError) {
+    update(app, |s| s.action_error = Some(e));
 }
 
 fn setup(app: &mut tauri::App) {
@@ -260,9 +259,9 @@ fn setup(app: &mut tauri::App) {
         last: None,
         full_drain: 0,
         note: String::new(),
-        action_error: String::new(),
+        action_error: None,
     }));
-    bar::start(handle.clone(), on_menu, show_menu_panic);
+    bar::start(handle.clone(), on_menu, show_error);
     update(&handle, |_| ());
 
     // Same sampling as the TUI: the SMC is opened once and read every tick.

@@ -76,6 +76,7 @@ enum State {
 }
 
 /// How many samples in a row a full battery must drain before the charger counts as too weak.
+/// The app takes one sample per second, so this is about one minute.
 /// The battery covers short load peaks on a good charger too. Without the SMC, macOS repeats one
 /// peak for about 20 samples.
 const STEADY_DRAIN: u32 = 60;
@@ -308,8 +309,8 @@ unsafe extern "C" {
 }
 
 type Handler = fn(&AppHandle, &str);
-/// Gets the message of a menu action that panicked, to show the user.
-type OnPanic = fn(&AppHandle, String);
+/// Gets the error of a menu action that panicked, to show the user.
+type OnPanic = fn(&AppHandle, AppError);
 
 /// The app, its click handler and its panic handler. Swift calls back through a plain C function.
 static ON_CLICK: OnceLock<(AppHandle, Handler, OnPanic)> = OnceLock::new();
@@ -320,8 +321,8 @@ extern "C" fn clicked(id: *const c_char) {
     if let Some((app, handler, on_panic)) = ON_CLICK.get()
         && let Some(err) = catch_panic(&id, || handler(app, &id))
     {
-        // Showing the message can panic for the same reason. The log then has both.
-        catch_panic(&id, || on_panic(app, err.to_string()));
+        // Showing the error can panic for the same reason. The log then has both.
+        catch_panic(&id, || on_panic(app, err));
     }
 }
 
@@ -348,7 +349,7 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
 
 /// Adds the item to the menu bar. Call once, on the main thread.
 /// `handler` gets the action id of each click, on the main thread.
-/// `on_panic` gets the message of a click whose handler panicked.
+/// `on_panic` gets the error of a click whose handler panicked.
 pub fn start(app: AppHandle, handler: Handler, on_panic: OnPanic) {
     let _ = ON_CLICK.set((app, handler, on_panic));
     if let Some(list) = c_json(&Preset::ALL.map(|p| [p.id(), p.label()])) {
