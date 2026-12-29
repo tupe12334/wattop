@@ -282,7 +282,7 @@ The menu-bar app shows `cannot read the power` under **No Power Data**. wattop n
 
 ### "no live power"
 
-The terminal dashboard shows `no live power` and a code, such as `[SMC_OPEN]`, in the chart footer. wattop cannot use the power sensor of the Mac. It then shows only the battery data. Quit wattop and run it again. To see the cause after you quit:
+wattop cannot use the power sensor of the Mac, so it shows only the battery data. Quit wattop and run it again. If the message stays, run the command below and quit. wattop then prints the cause. The codes are in `code()` in [src/error.rs](../src/error.rs).
 
 ```sh
 WATTOP_DEBUG=1 wattop
