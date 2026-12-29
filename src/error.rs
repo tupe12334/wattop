@@ -74,8 +74,8 @@ impl Error {
                 .to_string()
         };
         Some(format!(
-            "note: no live power [{}]: wattop could not open the power sensor. \
-             wattop then has only the battery data, if this Mac has a battery. It updates less often. \
+            "note: no live power [{}]: wattop cannot use the power sensor. \
+             It shows only the battery data, if this Mac has a battery. \
              No electrons were harmed. {next}",
             self.code()
         ))
@@ -133,7 +133,8 @@ mod tests {
     fn power_texts_show_the_code_and_hide_the_cause_until_debug() {
         assert_eq!(Error::SmcNotFound.power_notice(false), None);
         let missing = Error::SmcNotFound.power_notice(true).unwrap();
-        assert!(missing.contains("[SMC_NOT_FOUND]"));
+        // The text must also be true when there is no sensor, so it does not say "open".
+        assert!(missing.contains("[SMC_NOT_FOUND]: wattop cannot use the power sensor."));
         assert_eq!(Error::SmcNotFound.power_hint(), None);
         let open = Error::SmcOpen(1);
         assert!(open.power_hint().unwrap().contains("[SMC_OPEN]"));
