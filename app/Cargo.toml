@@ -1,8 +1,11 @@
 [package]
 name = "wattop-app"
-version = "0.6.3"
+version = "0.6.6"
 edition = "2024"
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 wattop = { path = ".." }

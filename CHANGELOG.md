@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.6](https://github.com/tupe12334/wattop/compare/wattop-v0.6.5...wattop-v0.6.6) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** restart the menu-bar app when the sampler loop hangs ([#46](https://github.com/tupe12334/wattop/issues/46)) ([88d4715](https://github.com/tupe12334/wattop/commit/88d4715108d84b68f46156037953838c4cf14380)), closes [#41](https://github.com/tupe12334/wattop/issues/41)
+
+## [0.6.5](https://github.com/tupe12334/wattop/compare/wattop-v0.6.4...wattop-v0.6.5) (2026-12-28)
+
+
+### Bug Fixes
+
+* **widget:** disambiguate cos call in LoopRing point ([#53](https://github.com/tupe12334/wattop/issues/53)) ([4ed3baf](https://github.com/tupe12334/wattop/commit/4ed3baf525e3bc9e9f470979db4df15d8721a0b1))
+
+## [0.6.4](https://github.com/tupe12334/wattop/compare/wattop-v0.6.3...wattop-v0.6.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **widget:** close widget build and reload follow-ups from [#18](https://github.com/tupe12334/wattop/issues/18) ([#40](https://github.com/tupe12334/wattop/issues/40)) ([18f3287](https://github.com/tupe12334/wattop/commit/18f328741b3150c04fd32fa1b102fa239070a750))
+
 ## [0.6.3](https://github.com/tupe12334/wattop/compare/wattop-v0.6.2...wattop-v0.6.3) (2026-12-28)
 
 

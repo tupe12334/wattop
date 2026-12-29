@@ -2,8 +2,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::ErrorKind;
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
-use std::sync::Mutex;
+use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -13,6 +14,7 @@ mod bar;
 mod cli_link;
 mod error;
 mod log;
+mod watchdog;
 mod widget;
 
 use bar::{Preset, View};
@@ -170,6 +172,21 @@ fn wait_for_script(mut child: Child) {
     });
 }
 
+/// Starts a new copy of the app, then the caller exits. Keeps the old process if the start fails.
+fn restart_app() {
+    eprintln!("wattop: the sampler loop stalled for 60 s, restarting");
+    let started = std::env::current_exe().and_then(|exe| {
+        // A new process group keeps launchd from killing the new copy with the old job.
+        Command::new(exe).process_group(0).spawn()
+    });
+    match started {
+        Ok(_) => std::process::exit(1),
+        Err(e) => log::error(&AppError::Restart {
+            cause: e.to_string(),
+        }),
+    }
+}
+
 fn on_menu(app: &AppHandle, id: &str) {
     if let Some(preset) = id.strip_prefix("preset:").and_then(Preset::from_id) {
         save_preset(app, preset);
@@ -221,6 +238,7 @@ fn setup(app: &mut tauri::App) {
             None
         }
     };
+    let (tick_tx, tick_rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut widget = widget::Reloader::default();
         // The last sample failure logged. A repeat stays quiet until a sample succeeds.
@@ -245,8 +263,13 @@ fn setup(app: &mut tauri::App) {
                 .map(|s| (s.plugged_in, !s.port_out.is_empty()));
             update(&handle, |s| s.last = Some(r));
             widget.tick(port);
+            // Fails once the watchdog has returned. The loop must keep running anyway.
+            let _ = tick_tx.send(());
             std::thread::sleep(Duration::from_secs(1));
         }
+    });
+    std::thread::spawn(move || {
+        watchdog::watch(tick_rx, Duration::from_secs(60), restart_app);
     });
 }
 

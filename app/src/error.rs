@@ -18,6 +18,7 @@ pub enum AppError {
     LoginSet { enable: bool, cause: String },
     SmcOpen { cause: String },
     Sample { cause: String },
+    Restart { cause: String },
     BarJson { cause: String },
     BarText { cause: String },
     CliNotBundled,
@@ -42,6 +43,7 @@ impl fmt::Display for AppError {
             Self::LoginSet { enable: false, .. } => "cannot turn launch at login off",
             Self::SmcOpen { .. } => "cannot open the SMC sensors",
             Self::Sample { .. } => "cannot read the power",
+            Self::Restart { .. } => "cannot restart the app, keeping the old process",
             Self::BarJson { .. } => "cannot encode the menu bar view",
             Self::BarText { .. } => "cannot pass the menu bar view to Swift",
             Self::CliNotBundled => "the command-line tool is not bundled in this build",
@@ -69,6 +71,7 @@ impl AppError {
             | Self::LoginRead { cause }
             | Self::SmcOpen { cause }
             | Self::Sample { cause }
+            | Self::Restart { cause }
             | Self::BarJson { cause }
             | Self::BarText { cause } => (None, Some(cause)),
             Self::CliNotBundled | Self::NoHome => (None, None),
