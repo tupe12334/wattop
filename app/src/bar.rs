@@ -283,25 +283,35 @@ unsafe extern "C" {
 }
 
 type Handler = fn(&AppHandle, &str);
+/// Gets the message of a menu action that panicked, to show the user.
+type OnPanic = fn(&AppHandle, String);
 
-/// The app and its click handler. Swift calls back through a plain C function.
-static ON_CLICK: OnceLock<(AppHandle, Handler)> = OnceLock::new();
+/// The app, its click handler and its panic handler. Swift calls back through a plain C function.
+static ON_CLICK: OnceLock<(AppHandle, Handler, OnPanic)> = OnceLock::new();
 
 extern "C" fn clicked(id: *const c_char) {
     // SAFETY: Swift passes a C string that lives until this call returns.
     let id = unsafe { CStr::from_ptr(id) }.to_string_lossy();
-    if let Some((app, handler)) = ON_CLICK.get() {
+    if let Some((app, handler, on_panic)) = ON_CLICK.get() {
         // A panic must not unwind into Swift, which would abort the app.
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(app, &id))).is_err() {
-            eprintln!("wattop: menu action {id} panicked");
+        if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(app, &id)))
+        {
+            let why = p
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| p.downcast_ref::<String>().cloned())
+                .unwrap_or_default();
+            eprintln!("wattop: menu action {id} panicked: {why}");
+            on_panic(app, format!("menu action {id} failed: {why}"));
         }
     }
 }
 
 /// Adds the item to the menu bar. Call once, on the main thread.
 /// `handler` gets the action id of each click, on the main thread.
-pub fn start(app: AppHandle, handler: Handler) {
-    let _ = ON_CLICK.set((app, handler));
+/// `on_panic` gets the message of a click whose handler panicked.
+pub fn start(app: AppHandle, handler: Handler, on_panic: OnPanic) {
+    let _ = ON_CLICK.set((app, handler, on_panic));
     if let Some(list) = c_json(&Preset::ALL.map(|p| [p.id(), p.label()])) {
         // SAFETY: Swift copies the string before it returns. `clicked` is a static function.
         unsafe { wattop_bar_start(list.as_ptr(), clicked) };

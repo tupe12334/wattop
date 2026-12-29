@@ -133,13 +133,19 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "login" => {
             let al = app.autolaunch();
-            let _ = if al.is_enabled().unwrap_or(false) {
-                al.disable()
-            } else {
-                al.enable()
-            };
-            let on = al.is_enabled().unwrap_or(false);
-            update(app, |s| s.login = on);
+            let changed = al
+                .is_enabled()
+                .and_then(|on| if on { al.disable() } else { al.enable() });
+            let on = al.is_enabled();
+            update(app, |s| {
+                match on {
+                    Ok(v) => s.login = v,
+                    Err(e) => s.save_error = format!("cannot read Launch at Login: {e}"),
+                }
+                if let Err(e) = changed {
+                    s.save_error = format!("cannot change Launch at Login: {e}");
+                }
+            });
         }
         "open" => open_dashboard(),
         "install_cli" => {
@@ -151,17 +157,26 @@ fn on_menu(app: &AppHandle, id: &str) {
     }
 }
 
+/// Shows a menu action that panicked, so the user sees that it failed.
+fn show_menu_panic(app: &AppHandle, msg: String) {
+    update(app, |s| s.save_error = msg);
+}
+
 fn setup(app: &mut tauri::App) {
     app.set_activation_policy(ActivationPolicy::Accessory);
     let handle = app.handle().clone();
+    let login = handle.autolaunch().is_enabled();
     app.manage(Mutex::new(Shared {
         preset: load_preset(&handle),
         last: None,
         note: String::new(),
-        login: handle.autolaunch().is_enabled().unwrap_or(false),
-        save_error: String::new(),
+        login: login.as_ref().copied().unwrap_or(false),
+        save_error: login
+            .err()
+            .map(|e| format!("cannot read Launch at Login: {e}"))
+            .unwrap_or_default(),
     }));
-    bar::start(handle.clone(), on_menu);
+    bar::start(handle.clone(), on_menu, show_menu_panic);
     update(&handle, |_| ());
 
     // Same sampling as the TUI: the SMC is opened once and read every tick.
